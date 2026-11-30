@@ -24,7 +24,6 @@ cv_type_mappings = {
 	"mono8":   (np.uint8,  1),
 	"mono16":  (np.uint16, 1),
 	
-    # for bayer image (based on cv_bridge.cpp)
 	"bayer_rggb8":	(np.uint8,  1),
 	"bayer_bggr8":	(np.uint8,  1),
 	"bayer_gbrg8":	(np.uint8,  1),
@@ -34,7 +33,6 @@ cv_type_mappings = {
 	"bayer_gbrg16":	(np.uint16, 1),
 	"bayer_grbg16":	(np.uint16, 1),
 
-    # OpenCV CvMat types
 	"8UC1":    (np.uint8,   1),
 	"8UC2":    (np.uint8,   2),
 	"8UC3":    (np.uint8,   3),
@@ -111,7 +109,6 @@ class ImageSubscriber:
 
     def listener_callback(self, msg):
 
-        # frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='passthrough')
         frame = imgmsg_to_ndarray(msg)
         with self.lock:
             self.latest_frame = frame
@@ -123,7 +120,6 @@ class ImageSubscriber:
 class PCDSubscriber:
     def __init__(self, node: Node, pcd_topic: str):
 
-        # self.lock = threading.Lock()
         self.latest_cloud = None
 
         self.subscription = node.create_subscription(
@@ -134,7 +130,6 @@ class PCDSubscriber:
 
     def listener_callback(self, msg):
 
-        # with self.lock:
         self.latest_cloud = msg
 
 class TFSubscriber:

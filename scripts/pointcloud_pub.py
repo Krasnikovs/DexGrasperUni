@@ -254,10 +254,6 @@ class PCDFilter(Node): # name yet to be decided
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        # prog="pcd_pub",
-        # usage="pcd_pub.py [--topic_depth DEPTH_TOPIC] [--topic_depth_info DEPTH_INFO_TOPIC] [--topic_rgb RGB_TOPIC] [--topic_pcd PCD_TOPIC] [--path_depth_info DEPTH_INFO_PATH] [--path_handeye HANDEYE_PATH]",
-        # "pcd_pub [--topic_depth DEPTH_TOPIC] [--topic_depth_info DEPTH_INFO_TOPIC] [--topic_rgb RGB_TOPIC] [--topic_pcd PCD_TOPIC] [--path_depth_info DEPTH_INFO_PATH] [--path_handeye HANDEYE_PATH]"
-        # "pcd_pub --topic_depth DEPTH_TOPIC --topic_depth_info DEPTH_INFO_TOPIC --topic_rgb RGB_TOPIC --topic_pcd PCD_TOPIC --path_depth_info DEPTH_INFO_PATH --path_handeye HANDEYE_PATH"
         description='',
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
