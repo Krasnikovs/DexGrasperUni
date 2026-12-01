@@ -7,7 +7,7 @@ import yaml
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
-from datasets.grasp_anything import GraspAnyting
+from datasets.dataloader import GraspDataset
 
 import argparse
 
@@ -43,7 +43,7 @@ def loadWeights(model, URL = './test0.pth', loadOnlyWeights = True):
         model.load_state_dict(state_dict)
     else:
         model = torch.load(URL, weights_only=loadOnlyWeights)
-    # model.eval()
+    
     print('Model loaded')
     return model
 
@@ -111,8 +111,6 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        prog="train",
-        usage="train.py [--trainData TRAIN-DATA] [--paramsPath PARAMS-PATH] [--modelLoadPath MODEL-LOAD-PATH] [--modelSavePath MODEL-SAVE-PATH]",
     )
 
     parser.add_argument(
@@ -122,7 +120,7 @@ if __name__ == '__main__':
 
     parser.add_argument(
         "--paramsPath",
-        default="params/default.yaml",
+        default="params/default_train.yaml",
     )
 
     parser.add_argument(
@@ -155,9 +153,10 @@ if __name__ == '__main__':
 
     train_params = params['grasp_gen_ur']
 
-    data = GraspAnyting(grasp_data, object_pcds)
+    # data = GraspDataset(grasp_data, object_pcds)
+    dataset = GraspDataset.load(train_params['dataset'])
 
-    dataloader = torch.utils.data.DataLoader(data, batch_size=train_params['train']['batch_size'], shuffle=True)
+    dataloader = torch.utils.data.DataLoader(dataset, batch_size=train_params['train']['batch_size'], shuffle=True)
 
     model = UNetModel(params['UNetModel'], device).to(device)
     model = DDPM(model, False, device, params['DDPM']).to(device)

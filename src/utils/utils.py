@@ -8,6 +8,21 @@ from inspect import isfunction
 
 import yaml
 
+def get_device():
+
+    if torch.cuda.is_available():
+    
+        device = torch.device("cuda")
+        print(f'Using device: {torch.cuda.get_device_name(device)}')
+        print(f'Using device: {device}')
+    
+    else:
+    
+        device = torch.device("cpu")
+        print('Using cpu')
+
+    return device
+
 class HandParams:
 
     _NORMALIZE_LOWER = -1.
