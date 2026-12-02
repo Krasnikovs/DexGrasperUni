@@ -19,7 +19,7 @@ class DDPM(nn.Module):
 
         self.eps_model = eps_model
 
-        self.timesteps = params['steps'] # was 100
+        self.timesteps = params['steps']
         self.ddpm_schedule = params['schedule_cfg']
         self.rand_t_type = params['rand_t_type']
         
@@ -28,7 +28,7 @@ class DDPM(nn.Module):
         for k, v in make_schedule_ddpm(self.timesteps, **self.ddpm_schedule).items():
             self.register_buffer(k, v)
 
-        loss_type = 'l1'
+        loss_type = params['loss_type']
         if loss_type == 'l1':
             self.criterion = F.l1_loss
         elif loss_type == 'l2':
@@ -169,7 +169,7 @@ class DDPM(nn.Module):
         
         # loss = loss_dfm  + SPF_loss_value + ERF_loss_value
         loss = loss_dfm  + SRF_loss_value + SPF_loss_value + ERF_loss_value
-        return {'loss': loss}
+        return {'loss': loss, 'pred': pred_x0}
     
     def model_predict(self, x_t: torch.Tensor, t: torch.Tensor, cond: torch.Tensor) -> Tuple:
         """ Get and process model prediction

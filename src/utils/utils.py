@@ -23,6 +23,16 @@ def get_device():
 
     return device
 
+def load_model():
+    model = UNetModel(params['UNetModel'], device).to(device)
+    model = DDPM(model, False, device, params['DDPM']).to(device)
+    
+    state_dict = torch.load(URL, weights_only=loadOnlyWeights)
+    model.load_state_dict(state_dict)
+
+def save_model():
+    torch.save(model.state_dict(), URL)
+
 class HandParams:
 
     _NORMALIZE_LOWER = -1.

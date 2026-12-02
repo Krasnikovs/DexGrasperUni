@@ -47,26 +47,11 @@ def loadWeights(model, URL = './test0.pth', loadOnlyWeights = True):
     print('Model loaded')
     return model
 
-def load_data(path = 'data/Realdex/Realdex'):
-    print('Loading data')
-    scene_path = os.path.join(path, 'object_pcds_nors.pkl')
-    data_path = os.path.join(path, 'realdex_shadowhand_downsample.pt')
-
-    object_pcds = pickle.load(open(scene_path, 'rb'))
-
-    # with open("data/item_list.txt", "w") as file:
-    #     file.writelines(line + '\n' for line in list(object_pcds.keys()))
-
-    grasp_data = torch.load(data_path, weights_only=False)
-
-    print('Done loading')
-    return grasp_data, object_pcds
-
 def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, device=None):
     print('Started training')
 
     model.train(True)
-    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
 
     # hl = HandParams()
     # _joint_angle_lower, _joint_angle_upper = hl.get_joint_limits()
@@ -87,22 +72,17 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, 
                     if torch.is_tensor(data[key]):
                         data[key] = data[key].to(device)
 
-                optimizer.zero_grad()
-
                 outputs = model(data)
                 loss = outputs['loss']
+                
+                optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
 
                 running_loss += loss.item()
-
-                # if (len(dataloader) * (0.2 * p)) < i:
-                #     print(f'data prog: {0.2 * p}')
-                #     p += 1
                 
             print(f'epoch: {epoch} loss: {running_loss/len(dataloader)}')
-            if (epoch + 1) % 10 == 0:
-                saveWeights(model, f'{model_URL[:-4]}_epoch{model_URL[-4:]}')
+            saveWeights(model, f'{model_URL[:-4]}_epoch{model_URL[-4:]}')
     except KeyboardInterrupt:
         saveWeights(model, f'{model_URL[:-4]}_intr{model_URL[-4:]}')
 
@@ -111,11 +91,6 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-    )
-
-    parser.add_argument(
-        "--trainData",
-        default="datasets/Realdex/Realdex",
     )
 
     parser.add_argument(
@@ -143,17 +118,10 @@ if __name__ == '__main__':
         device = torch.device("cpu")
         print('Using cpu')
 
-    grasp_data, object_pcds = load_data(args.trainData)
-
-    # currated_obj_list = list(object_pcds.keys())[:int(len(list(object_pcds.keys())))]
-
-    # grasp_data['metadata'] = [data for data in grasp_data['metadata'] if data['object_name'] in currated_obj_list]
-
     params = yaml.safe_load(open(args.paramsPath, 'r'))
 
     train_params = params['grasp_gen_ur']
 
-    # data = GraspDataset(grasp_data, object_pcds)
     dataset = GraspDataset.load(train_params['dataset'])
 
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=train_params['train']['batch_size'], shuffle=True)
@@ -165,7 +133,14 @@ if __name__ == '__main__':
     if load_model:
         model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
 
-    model = train(model, dataloader, device=device, model_URL=args.modelSavePath, epoch_rate=train_params['train']['epochs'], learning_rate=float(train_params['lr']))
+    model = train(
+        model, 
+        dataloader, 
+        device=device, 
+        model_URL=args.modelSavePath, 
+        epoch_rate=train_params['train']['epochs'], 
+        learning_rate=float(train_params['lr'])
+        )
     
     saveWeights(model, URL=args.modelSavePath, saveStateOnly=True)
     print('done')
