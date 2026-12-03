@@ -8,6 +8,7 @@ import yaml
 from models.ddpm import DDPM
 from models.unet import UNetModel
 from datasets.dataloader import GraspDataset
+from utils.utils import load_model, save_model
 
 import argparse
 
@@ -134,7 +135,7 @@ if __name__ == '__main__':
         model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
 
     model = train(
-        model, 
+        model,
         dataloader, 
         device=device, 
         model_URL=args.modelSavePath, 

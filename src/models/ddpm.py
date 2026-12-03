@@ -4,7 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
-from utils.utils import HandParams
+# from utils.utils import HandParams
 from models.schedule import make_schedule_ddpm 
 
 class DDPM(nn.Module):
