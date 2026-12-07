@@ -4,8 +4,22 @@ import numpy as np
 import torch
 import pickle
 import torch.functional as F
+from dataclasses import dataclass
+from typing import Optional, Literal
+
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
-from utils.utils import HandParams
+# from utils.utils import HandParams
+
+@dataclass
+class GraspWithObjectParams:
+    guidance_scale: float = 1
+    grad_scale: float = 0.2
+    # clip_grad_by_value: dict = {"min": -0.1, "max": 0.1}
+    clip_grad_by_min: float = -0.1
+    clip_grad_by_max: float = 0.1
+    SRF_loss: float = 1.5
+    SPF_loss: float = 1.4
+    ERF_loss: float = 0.4
 
 class Optimizer():
 

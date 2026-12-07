@@ -4,10 +4,28 @@ import torch.nn.functional as F
 from torch import einsum
 from typing import Dict
 from inspect import isfunction
+from dataclasses import dataclass
+from typing import Optional, Literal
 
 # from utils.utils import ResBlock, SpatialTransformer
 # from utils.utils import timestep_embedding
 from models.pointtransformer import PointTransformerEnc, PointTransformerBlock
+
+@dataclass
+class UNetParams:
+    d_x: int = 27
+    d_model: int = 512
+    time_embed_mult: int = 2
+    nblocks: int = 4
+    transformer_depth: int = 1
+    resblock_dropout: float = 0.0
+    transformer_num_heads: int = 8
+    transformer_dim_head: int = 64
+    transformer_dropout: float = 0.1
+    transformer_mult_ff: int = 2
+    context_dim: int = 512
+    use_position_embedding: bool = False
+    freeze_scene_model: bool = False
 
 def timestep_embedding(timesteps, dim, max_period=10000, repeat_only=False):
     """
@@ -268,22 +286,11 @@ class SpatialTransformer(nn.Module):
         return x + x_in
 
 class UNetModel(nn.Module):
-    def __init__(self, params, device) -> None:
+    def __init__(self, params: UNetParams, device) -> None:
         super(UNetModel, self).__init__()
         self.collected_points = []
-        
-        self.d_x = params['d_x']
-        self.d_model = params['d_model']
-        self.nblocks = params['nblocks']
-        self.resblock_dropout = params['resblock_dropout']
-        self.transformer_num_heads = params['transformer_num_heads']
-        self.transformer_dim_head = params['transformer_dim_head']
-        self.transformer_dropout = params['transformer_dropout']
-        self.transformer_depth = params['transformer_depth']
-        self.transformer_mult_ff = params['transformer_mult_ff']
-        self.context_dim = params['context_dim']
-        self.use_position_embedding = params['use_position_embedding']
 
+        self.params = params
         self.device = device
         
         self.object_point_model = 'PointTransformer'
@@ -291,48 +298,48 @@ class UNetModel(nn.Module):
         
         self.use_llm = False
         
-        time_embed_dim = self.d_model * params['time_embed_mult']
+        time_embed_dim = self.params.d_model * params.time_embed_mult
         self.time_embed = nn.Sequential(
-            nn.Linear(self.d_model, time_embed_dim),
+            nn.Linear(self.params.d_model, time_embed_dim),
             nn.SiLU(),
             nn.Linear(time_embed_dim, time_embed_dim),
         )
         
         self.in_layers = nn.Sequential(
-            nn.Conv1d(self.d_x, self.d_model, 1)
+            nn.Conv1d(self.params.d_x, self.params.d_model, 1)
         )
 
         self.layers = nn.ModuleList()
-        for i in range(self.nblocks):
+        for i in range(self.params.nblocks):
             self.layers.append(
                 ResBlock(
-                    self.d_model,
+                    self.params.d_model,
                     time_embed_dim,
-                    self.resblock_dropout,
-                    self.d_model,
+                    self.params.resblock_dropout,
+                    self.params.d_model,
                 )
             )
             self.layers.append(
                 SpatialTransformer(
-                    self.d_model, 
-                    self.transformer_num_heads, 
-                    self.transformer_dim_head, 
-                    depth=self.transformer_depth,
-                    dropout=self.transformer_dropout,
-                    mult_ff=self.transformer_mult_ff,
-                    context_dim=self.context_dim,
+                    self.params.d_model, 
+                    self.params.transformer_num_heads, 
+                    self.params.transformer_dim_head, 
+                    depth=self.params.transformer_depth,
+                    dropout=self.params.transformer_dropout,
+                    mult_ff=self.params.transformer_mult_ff,
+                    context_dim=self.params.context_dim,
                 )
             )
         
         self.out_layers = nn.Sequential(
-            nn.GroupNorm(32, self.d_model),
+            nn.GroupNorm(32, self.params.d_model),
             nn.SiLU(),
-            nn.Conv1d(self.d_model, self.d_x, 1),
+            nn.Conv1d(self.params.d_model, self.params.d_x, 1),
         )
 
-    def set_scene_model(self, c: int = 3, num_points: int = 2048, device: str = "cuda:0"):
+    def set_scene_model(self, c: int = 3, num_points: int = 2048):
         scene_model_args = {'c': c, 'num_points': num_points}
-        self.scene_model = PointTransformerEnc(PointTransformerBlock, [2, 3, 4, 6, 3], **scene_model_args).to(torch.device("cuda"))
+        self.scene_model = PointTransformerEnc(PointTransformerBlock, [2, 3, 4, 6, 3], **scene_model_args).to(self.device)
         
     def forward(self, x_t: torch.Tensor, ts: torch.Tensor, cond: torch.Tensor) -> torch.Tensor:
         """ Apply the model to an input batch
@@ -351,7 +358,7 @@ class UNetModel(nn.Module):
         assert len(x_t.shape) == 3
 
         ## time embedding
-        t_emb = timestep_embedding(ts, self.d_model)
+        t_emb = timestep_embedding(ts, self.params.d_model)
         t_emb = self.time_embed(t_emb)
 
         h = torch.func.rearrange(x_t, 'b l c -> b c l')
@@ -359,13 +366,13 @@ class UNetModel(nn.Module):
         # print(h.shape, cond.shape) # <B, d_model, L>, <B, T , c_dim>
 
         ## prepare position embedding for input x
-        if self.use_position_embedding:
+        if self.params.use_position_embedding:
             B, DX, TX = h.shape
             pos_Q = torch.arange(TX, dtype=h.dtype, device=h.device)
             pos_embedding_Q = timestep_embedding(pos_Q, DX) # <L, d_model>
             h = h + pos_embedding_Q.permute(1, 0) # <B, d_model, L>
 
-        for i in range(self.nblocks):
+        for i in range(self.params.nblocks):
             h = self.layers[i * 2 + 0](h, t_emb)
             h = self.layers[i * 2 + 1](h, context=cond)
         h = self.out_layers(h)

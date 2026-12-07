@@ -4,11 +4,12 @@ import pickle
 import os
 from typing import Dict
 import yaml
+from pathlib import Path
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
-from datasets.dataloader import GraspDataset
-from utils.utils import load_model, save_model
+from datasets.dataloader import GraspDataset, GraspTestDataset
+from utils.utils import load_model, save_model, HandParamsT
 
 import argparse
 
@@ -95,17 +96,18 @@ if __name__ == '__main__':
     )
 
     parser.add_argument(
-        "--paramsPath",
+        "--params_path",
         default="params/default_train.yaml",
+        type=Path
     )
 
     parser.add_argument(
-        "--modelLoadPath",
+        "--model_load_path",
         default="./data/test-model-0.pth",
     )
 
     parser.add_argument(
-        "--modelSavePath",
+        "--model_save_path",
         default="models/26_10_16/model-09_30.pth",
     )
 
@@ -119,29 +121,34 @@ if __name__ == '__main__':
         device = torch.device("cpu")
         print('Using cpu')
 
-    params = yaml.safe_load(open(args.paramsPath, 'r'))
+    params = yaml.safe_load(open(args.params_path, 'r'))
 
-    train_params = params['grasp_gen_ur']
+    # train_params = params['grasp_gen_ur']
 
-    dataset = GraspDataset.load(train_params['dataset'])
+    params = HandParamsT.from_yaml(args.params_path, device)
 
-    dataloader = torch.utils.data.DataLoader(dataset, batch_size=train_params['train']['batch_size'], shuffle=True)
+    dataset = GraspDataset.load(params)
+    # dataset = GraspTestDataset.load(params)
 
-    model = UNetModel(params['UNetModel'], device).to(device)
-    model = DDPM(model, False, device, params['DDPM']).to(device)
+    dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.batch_size, shuffle=True)
 
-    load_model = False
-    if load_model:
-        model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
+    # model = UNetModel(params, device).to(device)
+    # model = DDPM(model, False, device, params).to(device)
+
+    # load_model = False
+    # if load_model:
+    #     model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
+
+    model = load_model(params, args.model_load_path)
 
     model = train(
         model,
         dataloader, 
         device=device, 
-        model_URL=args.modelSavePath, 
-        epoch_rate=train_params['train']['epochs'], 
-        learning_rate=float(train_params['lr'])
+        model_URL=args.model_save_path, 
+        epoch_rate=params.epochs, 
+        learning_rate=params.lr
         )
     
-    saveWeights(model, URL=args.modelSavePath, saveStateOnly=True)
+    saveWeights(model, URL=args.model_save_path, saveStateOnly=True)
     print('done')

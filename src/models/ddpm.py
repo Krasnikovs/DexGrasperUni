@@ -2,54 +2,57 @@ from typing import Dict, Tuple
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from dataclasses import dataclass, field
+from copy import copy
+from typing import Optional, Literal
 
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
 # from utils.utils import HandParams
 from models.schedule import make_schedule_ddpm 
 
+@dataclass
+class DDPMParams:
+    steps: int = 100
+    beta: list[int] = field(default_factory=lambda: copy([0.0001, 0.01]))
+    beta_schedule: Literal['linear'] = 'linear'
+    s: float = 0.008
+    opt_interval: int = 1
+    rand_t_type: Literal['half'] = 'half'
+    loss_type: Literal['l1'] = 'l1'
+
 class DDPM(nn.Module):
-    def __init__(self, eps_model: nn.Module, has_obser: bool, device, params, *args, **kwargs) -> None:
+    def __init__(self, eps_model: nn.Module, has_obser: bool, device, params: DDPMParams, *args, **kwargs) -> None:
         super(DDPM, self).__init__()
         self._NORMALIZE_LOWER = -1.
         self._NORMALIZE_UPPER = 1.
 
         self.device = device
 
-        self.hand_params = HandParams(device=self.device)
+        self.params = params
+        # self.hand_params = HandParams(device=self.device)
 
         self.eps_model = eps_model
 
-        self.timesteps = params['steps']
-        self.ddpm_schedule = params['schedule_cfg']
-        self.rand_t_type = params['rand_t_type']
+        self.timesteps = params.steps
+        # self.ddpm_schedule = params['schedule_cfg']
+        self.rand_t_type = params.rand_t_type
         
         self.has_observation = has_obser # used in some task giving observation
 
-        for k, v in make_schedule_ddpm(self.timesteps, **self.ddpm_schedule).items():
+        for k, v in make_schedule_ddpm(self.timesteps, params.beta, params.beta_schedule, params.s).items():
             self.register_buffer(k, v)
 
-        loss_type = params['loss_type']
-        if loss_type == 'l1':
+        if params.loss_type == 'l1':
             self.criterion = F.l1_loss
-        elif loss_type == 'l2':
+        elif params.loss_type == 'l2':
             self.criterion = F.mse_loss
         else:
             raise Exception('Unsupported loss type.')
                 
         self.optimizer = None
 
-        self.use_dpmsolver = params['sample']['use_dpmsolver']
-        self.sample_name = params['sample']['name']
-        self.sample_steps = params['sample']['steps']
-        self.sample_order = params['sample']['order']
-        self.sample_skip_type = params['sample']['skip_type']
-        self.sample_method = params['sample']['method']
-        self.sample_t_end = params['sample']['t_end']
-        self.sample_t_start = params['sample']['t_start']
-
-        self.opt_interval = params['opt_interval']
-
-        self.assets_file_path = params['urdf_assets_file']
+        self.opt_interval = params.opt_interval
+        self.assets_file_path = "assets/sr_description/urdf_assets_meta.json"
 
     def set_joint_limits(self, lower_limit, upper_limit):
         self._joint_angle_lower = lower_limit.to(self.device)

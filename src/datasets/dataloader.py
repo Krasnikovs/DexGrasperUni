@@ -40,10 +40,10 @@ def angle_denormalize(self, joint_angle: torch.Tensor):
 
 class GraspDataset(Dataset):
 
-    def __init__(self, grasps, object_pcds) -> None:
+    def __init__(self, grasps, object_pcds, params) -> None:
         super(GraspDataset, self).__init__()
 
-        self.hand_params = HandParams()
+        self.params = params
 
         self.grasps = grasps
         self.object_pcds = object_pcds
@@ -55,10 +55,16 @@ class GraspDataset(Dataset):
 
         grasp = self.grasps[index]
 
+        self.hand_params = HandParams(device='cpu')
+
         hand_translate_and_joints = torch.cat([
             self.hand_params.trans_normalize(torch.tensor(grasp.translation)), 
             self.hand_params.angle_normalize(torch.tensor(grasp.joint_values))
             ],dim=0).requires_grad_(True)
+
+        hand_values = np.concat([grasp.translation, grasp.joint_values])
+
+        normalized_hand_values = torch.tensor(normalize(hand_values, self.params.limits)).requires_grad_(True)
 
         object_pcd = self.object_pcds[grasp.item_name]
         rotated_points = np.einsum('mn, kn->km', grasp.rotation.T, object_pcd[:,:3])
@@ -84,32 +90,25 @@ class GraspDataset(Dataset):
         return data
 
     @classmethod
-    def load(cls, params: dict[str, any]):
-        path = Path(params['data_path'])
+    def load(cls, params):
+        path = Path(params.data_path)
 
-        if 'pcds_nors_pattern' in params:
-            object_pcds = pickle.load(path.joinpath(params['pcds_nors_pattern']).open('rb'))
-        else:
-            object_pcds = pickle.load(path.joinpath('object_pcds_nors.pkl').open('rb'))
+        object_pcds = pickle.load(path.joinpath(params.pcds_nors_pattern).open('rb'))
+        grasp_data = torch.load(path.joinpath(params.data_pattern), weights_only=False)
         
-        if 'data_pattern' in params:
-            grasp_data = torch.load(path.joinpath(params['data_pattern']), weights_only=False)
-        else:
-            grasp_data = torch.load(path.joinpath('realdex_shadowhand_downsample.pt'), weights_only=False)
-
         grasps = []
         for grasp in grasp_data['metadata']:
             grasps.append(ShadowhandGrasp.from_dict(grasp))
-
-        return cls(grasps, object_pcds)
+              
+        return cls(grasps, object_pcds, params)
 
 
 class GraspTestDataset(Dataset):
 
-    def __init__(self, grasps, object_pcds) -> None:
+    def __init__(self, grasps, object_pcds, hand_params) -> None:
         super(GraspDataset, self).__init__()
 
-        self.hand_params = HandParams()
+        self.hand_params = hand_params
 
         self.grasps = grasps
         self.object_pcds = object_pcds
@@ -124,7 +123,11 @@ class GraspTestDataset(Dataset):
         hand_translate_and_joints = torch.cat([
             self.hand_params.trans_normalize(torch.tensor(grasp.translation)), 
             self.hand_params.angle_normalize(torch.tensor(grasp.joint_values))
-            ],dim=0).requires_grad_(True)
+            ]).requires_grad_(True)
+
+        hand_values = torch.cat([grasp.translation, grasp.joint_values],dim=0).requires_grad_(True)
+
+        normalized_hand_values = normalize(hand_values, self.hand_params.limits)
 
         object_pcd = self.object_pcds[grasp.item_name]
         rotated_points = np.einsum('mn, kn->km', grasp.rotation.T, object_pcd[:,:3])
