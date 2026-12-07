@@ -9,6 +9,7 @@ from typing import Optional, Literal
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
 # from utils.utils import HandParams
 from models.schedule import make_schedule_ddpm 
+from datasets.dataloader import normalize, denormalize
 
 @dataclass
 class DDPMParams:
@@ -21,7 +22,7 @@ class DDPMParams:
     loss_type: Literal['l1'] = 'l1'
 
 class DDPM(nn.Module):
-    def __init__(self, eps_model: nn.Module, has_obser: bool, device, params: DDPMParams, *args, **kwargs) -> None:
+    def __init__(self, eps_model: nn.Module, has_obser: bool, device, params: DDPMParams, metadata, *args, **kwargs) -> None:
         super(DDPM, self).__init__()
         self._NORMALIZE_LOWER = -1.
         self._NORMALIZE_UPPER = 1.
@@ -29,6 +30,7 @@ class DDPM(nn.Module):
         self.device = device
 
         self.params = params
+        self.metadata = metadata
         # self.hand_params = HandParams(device=self.device)
 
         self.eps_model = eps_model
@@ -147,13 +149,24 @@ class DDPM(nn.Module):
 
         # pred_x0[:, :3] = self.trans_denormalize(pred_x0[:, :3])
         # pred_x0[:, 3:] = self.angle_denormalize(pred_x0[:, 3:])
-        pred_x0[:, :3] = self.hand_params.trans_denormalize(pred_x0[:, :3])
-        pred_x0[:, 3:] = self.hand_params.angle_denormalize(pred_x0[:, 3:])
+        # pred_x0[:, :3] = self.hand_params.trans_denormalize(pred_x0[:, :3])
+        # pred_x0[:, 3:] = self.hand_params.angle_denormalize(pred_x0[:, 3:])
 
-        pred_x0 = torch.cat([pred_x0[:, :3], id_quat_rot, pred_x0[:, 3:]], dim=-1)
+        trans_limits, joint_limits = self.metadata.limits
+
+        trans_limits.lower = torch.from_numpy(trans_limits.lower).to(self.device)
+        trans_limits.upper = torch.from_numpy(trans_limits.upper).to(self.device)
+        joint_limits.lower = torch.from_numpy(joint_limits.lower).to(self.device)
+        joint_limits.upper = torch.from_numpy(joint_limits.upper).to(self.device)
+
+        denorm_pred_x0 = pred_x0
+        denorm_pred_x0[:, :3] = denormalize(pred_x0[:, :3], trans_limits)
+        denorm_pred_x0[:, 3:] = denormalize(pred_x0[:, 3:], joint_limits)
+
+        denorm_pred_x0_quat = torch.cat([denorm_pred_x0[:, :3], id_quat_rot, denorm_pred_x0[:, 3:]], dim=-1)
         obj_pcd = data['pos'].to(self.device)
-        hand_model.update_kinematics(q = pred_x0)
-        hand_pcd = hand_model.get_surface_points(q= pred_x0).to(dtype=torch.float32)
+        hand_model.update_kinematics(q = denorm_pred_x0_quat)
+        hand_pcd = hand_model.get_surface_points(q= denorm_pred_x0_quat).to(dtype=torch.float32)
         
         if not data['normal'].is_cuda:
             normal = torch.tensor(data['normal']).to(self.device)
@@ -164,11 +177,11 @@ class DDPM(nn.Module):
         obj_pcd_nor = torch.cat((obj_pcd, normal), dim=-1).to(dtype=torch.float32)
         
         ERF_loss_value = ERF_loss(obj_pcd_nor, hand_pcd)
-        dis_keypoint = hand_model.get_dis_keypoints(q= pred_x0)
+        dis_keypoint = hand_model.get_dis_keypoints(q= denorm_pred_x0_quat)
         SPF_loss_value = SPF_loss(dis_keypoint, obj_pcd_nor)
-        hand_keypoint = hand_model.get_keypoints(q= pred_x0)
+        hand_keypoint = hand_model.get_keypoints(q= denorm_pred_x0_quat)
         SRF_loss_value = SRF_loss(hand_keypoint)
-        loss_dfm =self.criterion(output, noise)
+        loss_dfm = self.criterion(output, noise)
         
         # loss = loss_dfm  + SPF_loss_value + ERF_loss_value
         loss = loss_dfm  + SRF_loss_value + SPF_loss_value + ERF_loss_value

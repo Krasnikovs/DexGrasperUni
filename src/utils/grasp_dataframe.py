@@ -3,6 +3,13 @@ import numpy as np
 from typing import Callable, Optional, Literal, Tuple, Sequence
 
 class ShadowhandGrasp:
+
+    _joint_names = ['WRJ2', 'WRJ1', 'FFJ4', 'FFJ3', 'FFJ2', 'FFJ1', 
+                    'MFJ4', 'MFJ3', 'MFJ2', 'MFJ1', 
+                    'RFJ4', 'RFJ3', 'RFJ2', 'RFJ1', 
+                    'LFJ5', 'LFJ4', 'LFJ3', 'LFJ2', 'LFJ1', 
+                    'THJ5', 'THJ4', 'THJ3', 'THJ2', 'THJ1']
+
     def __init__(self,
                 translation: np.ndarray, 
                 rotation: np.ndarray, 

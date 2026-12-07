@@ -10,6 +10,11 @@ import yaml
 from pathlib import Path
 from dataclasses import dataclass, InitVar
 from typing import Optional, Literal
+import urdf_parser_py.urdf as URDF_PARSER
+from urdf_parser_py.urdf import (URDF, Box, Cylinder, Mesh, Sphere)
+import open3d as o3d
+from scipy.spatial.transform import Rotation
+import pytorch_kinematics as pk
 
 from models.ddpm import DDPM, DDPMParams
 from models.unet import UNetModel, UNetParams
@@ -31,9 +36,9 @@ def get_device():
 
     return device
 
-def load_model(params, weight_path, load_weight: bool = False):
+def load_model(params, metadata, weight_path, load_weight: bool = False):
     unet_model = UNetModel(params.unet_params, device=params.device).to(params.device)
-    model = DDPM(unet_model, False, params=params.ddpm_params, device=params.device).to(params.device)
+    model = DDPM(unet_model, False, params=params.ddpm_params, metadata=metadata, device=params.device).to(params.device)
     
     if load_weight:
         state_dict = torch.load(weight_path)
@@ -132,8 +137,9 @@ class HandParamsT:
     data_path: Path = "datasets/Realdex/Realdex"
     pcds_nors_pattern: str = "object_pcds_nors.pkl"
     data_pattern: str = "realdex_shadowhand_downsample.pt"
+    hand_limit_path: str = ""
 
-    urdf_assets_file: Path = "assets/sr_description/urdf_assets_meta.json"
+    urdf_assets_file: Path = "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
 
     def __post_init__(
         self,
@@ -168,6 +174,7 @@ class HandParamsT:
             ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else DDPMParams,
             unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else UNetParams,
             grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject']) if 'GraspWithObject' in params else GraspWithObjectParams,
+            hand_limit_path = params['hand_limit_path'],
             **hand_params,
             **params["dataset"],
             **params["train"],
@@ -175,50 +182,163 @@ class HandParamsT:
         )
 
 class HandMetadata:
-    def __init__(self):
 
+    class Joints:
+        def __init__(self, names, lower, upper):
+            self.names = names
+            self.lower = lower
+            self.upper = upper
 
-        if robot_name == 'shadowhand':
-            self.palm_toward = torch.tensor([0., -1., 0., 0.], device=self.device).reshape(1, 1, 4).repeat(self.batch_size, 1, 1)
-        else:
-            raise NotImplementedError
+    class Translate:
+        def __init__(self, lower, upper):
+            self.lower = lower
+            self.upper = upper
+
+    def __init__(self, params: HandParamsT):
+
+        self.shape_create = {
+            Box: self.create_box,
+            Cylinder: self.create_cylinder,
+            Sphere: self.create_sphere
+        }
+
+        load_geom = {
+            Mesh: self.load_mesh,
+            Box: self.load_shape,
+            Cylinder: self.load_shape,
+            Sphere: self.load_shape
+        }
+
+        self.device = params.device
+        # self.batch_size = params.batch_size
+
+        hand_limits = yaml.load(Path(params.hand_limit_path).open('rb'), yaml.Loader)
+        # np.array([hand_limits["joint_min_value"], hand_limits["joint_max_value"]])
+        self.joint_limits = self.Joints(
+            hand_limits["joint_names"], 
+            np.array(hand_limits["joint_min_value"], dtype=np.float32), 
+            np.array(hand_limits["joint_max_value"], dtype=np.float32))
+
+        # self.global_lower = np.array(hand_limits["global_lower"])
+        # self.global_upper = np.array(hand_limits["global_upper"])
+
+        self.translate_limits = self.Translate(
+            np.array(hand_limits["global_lower"], dtype=np.float32),
+            np.array(hand_limits["global_upper"], dtype=np.float32)
+        )
+        
+        self.robot = pk.build_chain_from_urdf(open(params.urdf_assets_file).read()).to(dtype=torch.float, device=self.device)
+        # self.robot_full = URDF_PARSER.URDF.from_xml_file(params.urdf_assets_file)
+
+        self.collision_points = {}
+        self.visual_points = {}
+        self.visual_normals = {}
+        urdf_info = URDF.from_xml_string(open(params.urdf_assets_file).read())
 
         o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
-        self.collision_points = {}
-        self.surface_points = {}
-        self.surface_points_normal = {}
-        urdf_info = URDF.from_xml_string(open(urdf_filename).read())
-
         for i_link, link in enumerate(urdf_info.links):
 
-            if len(link.visuals) == 0:
+            if len(link.visuals) == 0 and len(link.collisions) == 0:
                 continue
 
-            if type(link.visuals[0].geometry) == Mesh:
-                # print(link.visuals[0])
-                if robot_name == 'shadowhand' or robot_name == 'allegro' or robot_name == 'barrett':
-                    # filename = link.visuals[0].geometry.filename.split('/')[-1]
-                    filename = link.visuals[0].geometry.filename.replace('package://', 'assets/')
-                elif robot_name == 'allegro':
-                    filename = f"{link.visuals[0].geometry.filename.split('/')[-2]}/{link.visuals[0].geometry.filename.split('/')[-1]}"
-                else:
-                    filename = link.visuals[0].geometry.filename
-                mesh = o3d.io.read_triangle_mesh(filename)
-                # mesh = o3d.io.read_triangle_mesh(os.path.join(mesh_path, filename))
-            elif type(link.visuals[0].geometry) == Cylinder:
-                r = link.visuals[0].geometry.radius
-                h = link.visuals[0].geometry.length
-                mesh = o3d.geometry.TriangleMesh.create_cylinder(r, h)
-            elif type(link.visuals[0].geometry) == Box:
-                w, h, d = link.visuals[0].geometry.size
-                mesh = o3d.geometry.TriangleMesh.create_box(w, h, d)
-            elif type(link.visuals[0].geometry) == Sphere:
-                r = link.visuals[0].geometry.radius
-                mesh = o3d.geometry.TriangleMesh.create_sphere(r)
-            else:
-                print(type(link.visuals[0].geometry))
-                raise NotImplementedError
+            vis_mesh = o3d.geometry.TriangleMesh()
 
-    def load_mesh(self):
-        filename = link.visuals[0].geometry.filename.replace('package://', 'assets/')
+            for vis in link.visuals:
+                geom = load_geom[type(vis.geometry)](vis)
+
+                vis_mesh += geom
+
+            vis_pcd = vis_mesh.sample_points_uniformly(number_of_points=int(len(vis_mesh.vertices)*0.5), use_triangle_normal=True)
+
+            vis_pts = np.asarray(vis_pcd.points)
+
+            self.visual_points[link.name] = torch.from_numpy(vis_pts).to(
+                params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+            # self.visual_normals[link.name] = torch.from_numpy(vis_pcd.normals).to(
+            #     params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+            
+            col_mesh = o3d.geometry.TriangleMesh()
+
+            for col in link.collisions:
+                geom = load_geom[type(col.geometry)](col)
+
+                col_mesh += geom
+
+            col_pcd = col_mesh.sample_points_uniformly(number_of_points=int(len(col_mesh.vertices)*0.5), use_triangle_normal=True)
+
+            col_pts = np.asarray(col_pcd.points)
+
+            self.collision_points[link.name] = torch.from_numpy(col_pts).to(
+                params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+
+    @property
+    def limits(self) -> np.ndarray:
+        return self.translate_limits, self.joint_limits
+
+    @property
+    def limits(self) -> np.ndarray:
+        return self.translate_limits, self.joint_limits
+
+    def load_mesh(self, geometry):
+
+        try:
+            rotation = Rotation.from_euler('xyz', geometry.origin.rpy).as_matrix()
+            translation = np.array(geometry.origin.xyz)
+        except AttributeError:
+            rotation = np.identity(3)
+            translation = np.array([0, 0, 0])
+
+        try:
+            scale = np.array(
+                geometry.geometry.scale).reshape([1, 3])
+        except:
+            scale = np.array([[1, 1, 1]])
+
+        filename = geometry.geometry.filename.replace('package://', 'assets/')
+
         mesh = o3d.io.read_triangle_mesh(filename)
+        mesh.scale(scale[0,0], center=np.zeros(3))
+
+        mesh.compute_triangle_normals()
+
+        mesh.translate(translation, relative=True)
+        mesh.rotate(rotation)
+
+        return mesh
+
+    def load_shape(self, geometry):
+
+        try:
+            rotation = Rotation.from_euler('xyz', geometry.origin.rpy).as_matrix()
+            translation = np.array(geometry.origin.xyz)
+        except AttributeError:
+            rotation = np.identity(3)
+            translation = np.array([0, 0, 0])
+
+        try:
+            scale = np.array(
+                geometry.geometry.scale).reshape([1, 3])
+        except:
+            scale = np.array([[1, 1, 1]])
+
+        mesh = self.shape_create[type(geometry.geometry)](geometry)
+
+        mesh.compute_triangle_normals()
+
+        mesh.translate(translation, relative=True)
+        mesh.rotate(rotation)
+
+        return mesh
+
+    def create_cylinder(self, geometry):
+        r = geometry.geometry.radius
+        h = geometry.geometry.length
+        return o3d.geometry.TriangleMesh.create_cylinder(r, h)
+
+    def create_box(self, geometry):
+        w, h, d = geometry.geometry.size
+        return o3d.geometry.TriangleMesh.create_box(w, h, d)
+
+    def create_sphere(self, geometry):
+        r = geometry.geometry.radius
+        return o3d.geometry.TriangleMesh.create_sphere(r)

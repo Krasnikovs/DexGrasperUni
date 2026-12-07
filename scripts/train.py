@@ -9,7 +9,7 @@ from pathlib import Path
 from models.ddpm import DDPM
 from models.unet import UNetModel
 from datasets.dataloader import GraspDataset, GraspTestDataset
-from utils.utils import load_model, save_model, HandParamsT
+from utils.utils import load_model, save_model, HandParamsT, HandMetadata
 
 import argparse
 
@@ -127,7 +127,9 @@ if __name__ == '__main__':
 
     params = HandParamsT.from_yaml(args.params_path, device)
 
-    dataset = GraspDataset.load(params)
+    metadata = HandMetadata(params)
+
+    dataset = GraspDataset.load(params, metadata)
     # dataset = GraspTestDataset.load(params)
 
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.batch_size, shuffle=True)
@@ -139,7 +141,7 @@ if __name__ == '__main__':
     # if load_model:
     #     model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
 
-    model = load_model(params, args.model_load_path)
+    model = load_model(params, metadata, args.model_load_path)
 
     model = train(
         model,
