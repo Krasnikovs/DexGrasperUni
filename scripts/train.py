@@ -9,7 +9,7 @@ from pathlib import Path
 from models.ddpm import DDPM
 from models.unet import UNetModel
 from datasets.dataloader import GraspDataset, GraspTestDataset
-from utils.utils import load_model, save_model, HandParamsT, HandMetadata
+from utils.utils import load_model, save_model, HandParams, HandMetadata, get_device
 
 import argparse
 
@@ -55,19 +55,9 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, 
     model.train(True)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
 
-    # hl = HandParams()
-    # _joint_angle_lower, _joint_angle_upper = hl.get_joint_limits()
-    # _global_trans_lower, _global_trans_upper = hl.get_global_limits()
-    # model.set_joint_limits(_joint_angle_lower, _joint_angle_upper)
-    # model.set_global_limits(_global_trans_lower, _global_trans_upper)
-    # model.optimizer.set_joint_limits(_joint_angle_lower, _joint_angle_upper)
-    # model.optimizer.set_global_limits(_global_trans_lower, _global_trans_upper)
-    # criterion = nn.CrossEntropyLoss()
-    # dataloader = tqdm.tqdm(dataloader)
     try:
         for epoch in range(epoch_rate):
             running_loss = 0.0
-            # p = 1
             for i, data in enumerate(dataloader):
                 data = collate_fn_squeeze_pcd_batch(data)
                 for key in data:
@@ -84,9 +74,9 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, 
                 running_loss += loss.item()
                 
             print(f'epoch: {epoch} loss: {running_loss/len(dataloader)}')
-            saveWeights(model, f'{model_URL[:-4]}_epoch{model_URL[-4:]}')
+            save_model(model, f'{model_URL[:-4]}_epoch{model_URL[-4:]}')
     except KeyboardInterrupt:
-        saveWeights(model, f'{model_URL[:-4]}_intr{model_URL[-4:]}')
+        save_model(model, f'{model_URL[:-4]}_intr{model_URL[-4:]}')
 
     print('Done training')
     return model
@@ -103,45 +93,31 @@ if __name__ == '__main__':
 
     parser.add_argument(
         "--model_load_path",
-        default="./data/test-model-0.pth",
+        default="models/example/model_epoch_699-26_10_13.pth",
+        type=Path
     )
 
     parser.add_argument(
         "--model_save_path",
         default="models/26_10_16/model-09_30.pth",
+        type=Path
     )
 
     args = parser.parse_args()
 
-    if torch.cuda.is_available():
-        device = torch.device("cuda")
-        print(f'Using device: {torch.cuda.get_device_name(device)}')
-        print(f'Using device: {device}')
-    else:
-        device = torch.device("cpu")
-        print('Using cpu')
+    device = get_device()
 
-    params = yaml.safe_load(open(args.params_path, 'r'))
+    # params = yaml.safe_load(open(args.params_path, 'r'))
 
-    # train_params = params['grasp_gen_ur']
-
-    params = HandParamsT.from_yaml(args.params_path, device)
+    params = HandParams.from_yaml(args.params_path, device)
 
     metadata = HandMetadata(params)
 
     dataset = GraspDataset.load(params, metadata)
-    # dataset = GraspTestDataset.load(params)
 
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.batch_size, shuffle=True)
 
-    # model = UNetModel(params, device).to(device)
-    # model = DDPM(model, False, device, params).to(device)
-
-    # load_model = False
-    # if load_model:
-    #     model = loadWeights(model, URL=args.modelLoadPath, loadOnlyWeights=True)
-
-    model = load_model(params, metadata, args.model_load_path)
+    model = load_model(params, metadata, args.model_load_path, True)
 
     model = train(
         model,

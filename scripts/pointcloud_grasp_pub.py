@@ -9,7 +9,7 @@ import yaml
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
-from utils.utils import HandParams
+from utils.utils import HandParams_, HandParams, HandMetadata, load_model, get_device
 from optimizer.grasp_with_object import GraspWithObject
 
 import rclpy
@@ -19,110 +19,112 @@ from sensor_msgs_py import point_cloud2
 from tf2_ros import TransformListener, Buffer
 from tf2_ros import TransformListener, TransformBroadcaster
 from geometry_msgs.msg import TransformStamped
+from ros2_subscribers import PCDSubscriber, TFSubscriber
+from ros2_publishers import JointStatePublisher, TFPublisher
 
 import argparse
 import threading
 
-def tf2_to_numpy(tf):
+# def tf2_to_numpy(tf):
     
-    trans = np.array([
-        tf.transform.translation.x,
-        tf.transform.translation.y,
-        tf.transform.translation.z
-    ])
+#     trans = np.array([
+#         tf.transform.translation.x,
+#         tf.transform.translation.y,
+#         tf.transform.translation.z
+#     ])
 
-    rot = np.array([
-        tf.transform.rotation.x,
-        tf.transform.rotation.y,
-        tf.transform.rotation.z,
-        tf.transform.rotation.w
-    ])
+#     rot = np.array([
+#         tf.transform.rotation.x,
+#         tf.transform.rotation.y,
+#         tf.transform.rotation.z,
+#         tf.transform.rotation.w
+#     ])
 
-    return trans, rot
+#     return trans, rot
 
-def numpy_to_tf2(pose = np.array([0,0,0]), quat_obj = np.array([0,0,0,1])):
-        tf = TransformStamped()
+# def numpy_to_tf2(pose = np.array([0,0,0]), quat_obj = np.array([0,0,0,1])):
+#         tf = TransformStamped()
 
-        tf.header.stamp = rclpy.time.Time().to_msg()
+#         tf.header.stamp = rclpy.time.Time().to_msg()
 
-        pose = pose.flatten().astype(float)
+#         pose = pose.flatten().astype(float)
 
-        tf.transform.translation.x = pose[0]
-        tf.transform.translation.y = pose[1]
-        tf.transform.translation.z = pose[2]
+#         tf.transform.translation.x = pose[0]
+#         tf.transform.translation.y = pose[1]
+#         tf.transform.translation.z = pose[2]
 
-        quat_obj = quat_obj.flatten().astype(float)
+#         quat_obj = quat_obj.flatten().astype(float)
 
-        tf.transform.rotation.x = quat_obj[0]
-        tf.transform.rotation.y = quat_obj[1]
-        tf.transform.rotation.z = quat_obj[2]
-        tf.transform.rotation.w = quat_obj[3]
+#         tf.transform.rotation.x = quat_obj[0]
+#         tf.transform.rotation.y = quat_obj[1]
+#         tf.transform.rotation.z = quat_obj[2]
+#         tf.transform.rotation.w = quat_obj[3]
 
-        return tf
+#         return tf
 
-class TFPublisherNode(Node):
-    def __init__(self, node_name='tf_pub'):
-        super().__init__(node_name)
-        self.tf_talker = TransformBroadcaster(self)
+# class TFPublisherNode(Node):
+#     def __init__(self, node_name='tf_pub'):
+#         super().__init__(node_name)
+#         self.tf_talker = TransformBroadcaster(self)
 
-    def write_tf(self, source_frame, target_frame, tf):
+#     def write_tf(self, source_frame, target_frame, tf):
 
-        tf.header.frame_id = source_frame
-        tf.child_frame_id = target_frame
+#         tf.header.frame_id = source_frame
+#         tf.child_frame_id = target_frame
         
-        self.tf_talker.sendTransform(
-            tf
-        )
+#         self.tf_talker.sendTransform(
+#             tf
+#         )
 
-class JointStatePublisherNode(Node):
-    def __init__(self, pose_topic, node_name):
-        super().__init__(node_name)
-        self.pose_pub = self.create_publisher(
-            JointState,
-            pose_topic, 
-            10
-        )
+# class JointStatePublisherNode(Node):
+#     def __init__(self, pose_topic, node_name):
+#         super().__init__(node_name)
+#         self.pose_pub = self.create_publisher(
+#             JointState,
+#             pose_topic, 
+#             10
+#         )
 
-    def callback(self, names, data):
-        msg = JointState()
-        msg.name = names
-        msg._position = data.flatten()
-        self.pose_pub.publish(msg)
+#     def callback(self, names, data):
+#         msg = JointState()
+#         msg.name = names
+#         msg._position = data.flatten()
+#         self.pose_pub.publish(msg)
     
-class PCDSubscriberNode(Node):
-    def __init__(self, pose_topic, node_name):
-        super().__init__(node_name)
-        self.latest_msg = None
-        self.create_subscription(
-            PointCloud2,
-            pose_topic, 
-            self.listener_callback,
-            10
-        )
+# class PCDSubscriberNode(Node):
+#     def __init__(self, pose_topic, node_name):
+#         super().__init__(node_name)
+#         self.latest_msg = None
+#         self.create_subscription(
+#             PointCloud2,
+#             pose_topic, 
+#             self.listener_callback,
+#             10
+#         )
 
-    def listener_callback(self, msg):
-        self.latest_msg = point_cloud2.read_points_numpy(msg)
+#     def listener_callback(self, msg):
+#         self.latest_msg = point_cloud2.read_points_numpy(msg)
 
-class TFSubscriberNode(Node):
-    def __init__(self, node_name='tf_reader'):
-        super().__init__(node_name)
+# class TFSubscriberNode(Node):
+#     def __init__(self, node_name='tf_reader'):
+#         super().__init__(node_name)
 
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
+#         self.tf_buffer = Buffer()
+#         self.tf_listener = TransformListener(self.tf_buffer, self)
 
-    def read_tf(self, source_frame, target_frame):
-        try:
-            tf = self.tf_buffer.lookup_transform(
-                target_frame=source_frame,
-                source_frame=target_frame,
-                time=rclpy.time.Time()
-            )
+#     def read_tf(self, source_frame, target_frame):
+#         try:
+#             tf = self.tf_buffer.lookup_transform(
+#                 target_frame=source_frame,
+#                 source_frame=target_frame,
+#                 time=rclpy.time.Time()
+#             )
 
-            return tf2_to_numpy(tf)
+#             return tf2_to_numpy(tf)
 
-        except Exception as e:
-            print(f"TF not available: {e}")
-            return None
+#         except Exception as e:
+#             print(f"TF not available: {e}")
+#             return None
 
 def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     """ General collate function used for dataloader.
@@ -174,7 +176,7 @@ def grasp_pub(model, pcd, pcd_position, device=None, item_name: str = 'cylinder'
     print('Started grasp')
 
     model.eval()
-    hl = HandParams()
+    hl = HandParams_()
     # _joint_angle_lower, _joint_angle_upper = hl.get_joint_limits()
     # _global_trans_lower, _global_trans_upper = hl.get_global_limits()
     # model.set_joint_limits(_joint_angle_lower, _joint_angle_upper)
@@ -265,54 +267,44 @@ def grasp_pub(model, pcd, pcd_position, device=None, item_name: str = 'cylinder'
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        prog="get_data",
-        usage="get_data.py [--joint_state JOINT_STATE] [--paramsPath PARAMSPATH] [--model MODEL] [--item ITEM]",
     )
 
     parser.add_argument(
-        "--joint_state",
+        "--topic_joint_state",
         default="/desired_joint_states",
     )
 
     parser.add_argument(
-        "--pcd",
-        help="cameras topic to aquire images",
-        default="/points",
-        # default="/camera/camera/color/image_raw",
-        # default="/camera/camera/depth/color/points",
+        "--topic_pcd", "--pcd",
+        default="/points"
     )
 
     parser.add_argument(
-        "--paramsPath",
-        default="params/default.yaml",
+        "--params_path",
+        default="params/default_train.yaml",
+        type=Path
     )
 
     parser.add_argument(
-        "--model",
+        "--model_load_path",
         default="models/example/model_epoch_699-26_10_13.pth",
+        type=Path
     )
+
     parser.add_argument(
         "--item",
-        default="",
     )
 
     args = parser.parse_args()
 
-    if torch.cuda.is_available():
-        device = torch.device("cuda")
-        print(f'Using device: {torch.cuda.get_device_name(device)}')
-        print(f'Using device: {device}')
-    else:
-        device = torch.device("cpu")
-        print('Using cpu')
+    device = get_device()
 
-    # grasp_data, object_nors = load_data('/home/gustavskrasnikovs/repos/off_shute/data/Realdex/Realdex')
+    params = HandParams.from_yaml(args.params_path, device)
 
-    # grasp_data['metadata'] = [data for data in grasp_data['metadata'] if data['object_name'] == 'cylinder']
+    metadata = HandMetadata(params)
 
-    # data = GraspAnyting(grasp_data, object_nors)
+    model = load_model(params, metadata)
 
-    # dataloader = torch.utils.data.DataLoader(data, batch_size=1, shuffle=True)
 
     params = yaml.safe_load(open(args.paramsPath, 'r'))
 
@@ -324,6 +316,7 @@ if __name__ == '__main__':
     load_model = True
     if load_model:
         model = loadWeights(model, URL=args.model, loadOnlyWeights=True)
+
 
     rclpy.init()
 
@@ -344,7 +337,6 @@ if __name__ == '__main__':
     tf_node_pub = TFPublisherNode(
         node_name = 'tf_pub'
     )
-
 
     # object, pose_and_joints, joint_name_order = grasp_pub(model, device=device, item_name='cylinder')
     rate = tf_node_sub.create_rate(2)
@@ -395,3 +387,26 @@ if __name__ == '__main__':
 
     # rclpy.shutdown()
     print('done')
+
+class GraspPublishNode(Node):
+
+    def __init__(self):
+        super().__init__("grasp_pub_node")
+
+        js_node_pub = JointStatePublisher(
+            pose_topic=args.joint_state,
+            node_name='model_states'
+        )
+
+        pcd_node_sub = PCDSubscriber(
+            pose_topic = args.pcd,
+            node_name = 'pcd_for_model'
+        )
+
+        tf_node_sub = TFSubscriber(
+            node_name = 'tf_sub'
+        )
+
+        tf_node_pub = TFPublisher(
+            node_name = 'tf_pub'
+        )

@@ -1,0 +1,53 @@
+lr: 1e-4
+
+dataset:
+  normalize_x: true
+  normalize_x_trans: true
+  num_points: 2048
+  use_normal: true
+
+  data_path: "datasets/Realdex/Realdex"
+
+  # pcds_nors_pattern: "object_pcds_nors.pkl"
+  # data_pattern: "realdex_shadowhand_downsample.pt"
+    
+DDPM:
+  steps: 100
+  beta: [0.0001, 0.01]
+  beta_schedule: 'linear'
+  s: 0.008
+  opt_interval: 1
+  rand_t_type: 'half'
+  loss_type: 'l1'
+
+UNetModel:
+  d_x: 27
+  d_model: 512
+  time_embed_mult: 2
+  nblocks: 4
+  transformer_depth: 1
+
+  resblock_dropout: 0.0
+
+  transformer_num_heads: 8
+  transformer_dim_head: 64
+  transformer_dropout: 0.1
+  transformer_mult_ff: 2
+  context_dim: 512
+  use_position_embedding: false
+
+  freeze_scene_model: false
+
+GraspWithObject:
+  guidance_scale: 1
+  grad_scale: 0.2
+
+  SRF_loss: 1.5
+  SPF_loss: 1.4
+  ERF_loss: 0.4
+
+hand_limit_path: params/sr_dex_hand_limits.yaml
+urdf_assets_file: "assets/sr_description/urdf_assets_meta.json"
+
+normalize_x: true
+normalize_x_trans: true

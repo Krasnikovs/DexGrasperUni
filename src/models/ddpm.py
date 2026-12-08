@@ -114,7 +114,7 @@ class DDPM(nn.Module):
             Computed loss
         """
         B, *x_shape = data['x'].shape
-        ## randomly sample timesteps
+        
         if self.rand_t_type == 'all':
             ts = torch.randint(0, self.timesteps, (B, ), device=self.device).long()
         elif self.rand_t_type == 'half':
@@ -125,49 +125,34 @@ class DDPM(nn.Module):
                 ts = torch.cat([ts, self.timesteps - ts - 1], dim=0).long()
         else:
             raise Exception('Unsupported rand ts type.')
-        
-        ## generate Gaussian noise
+
         noise = torch.randn_like(data['x'], device=self.device)
 
-        ## calculate x_t, forward diffusion process
         x_t = self.q_sample(x0=data['x'], t=ts, noise=noise)
-        ## apply observation before forwarding to eps model
-        ## model need to learn the relationship between the observation frames and the rest frames
         x_t = self.apply_observation(x_t, data)
 
-        ## predict noise
         condtion = self.eps_model.condition(data)
         output = self.eps_model(x_t, ts, condtion)
-        ## apply observation after forwarding to eps model
-        ## this operation will detach gradient from the loss of the observation tokens
-        ## because the target and output of the observation tokens all are constants
+        
         output = self.apply_observation(output, data)
         pred_x0 = self.sqrt_recip_alphas_cumprod[ts].reshape(B, *((1, ) * len(x_shape))) * x_t - \
             self.sqrt_recipm1_alphas_cumprod[ts].reshape(B, *((1, ) * len(x_shape))) * output
-        hand_model = get_handmodel(self.assets_file_path, batch_size = B, device = self.device)
-        id_quat_rot = torch.tensor([0., 0., 0., 1.], device = self.device).view(1, 4).repeat(B, 1)
 
-        # pred_x0[:, :3] = self.trans_denormalize(pred_x0[:, :3])
-        # pred_x0[:, 3:] = self.angle_denormalize(pred_x0[:, 3:])
-        # pred_x0[:, :3] = self.hand_params.trans_denormalize(pred_x0[:, :3])
-        # pred_x0[:, 3:] = self.hand_params.angle_denormalize(pred_x0[:, 3:])
+        self.metadata.reset_kinematics()
 
         trans_limits, joint_limits = self.metadata.limits
 
-        trans_limits.lower = torch.from_numpy(trans_limits.lower).to(self.device)
-        trans_limits.upper = torch.from_numpy(trans_limits.upper).to(self.device)
-        joint_limits.lower = torch.from_numpy(joint_limits.lower).to(self.device)
-        joint_limits.upper = torch.from_numpy(joint_limits.upper).to(self.device)
+        denorm_pred_x0 = pred_x0.detach().clone()
+        denorm_pred_x0[:, :3] = denormalize(pred_x0[:, :3], trans_limits.as_tensor(self.device))
+        denorm_pred_x0[:, 3:] = denormalize(pred_x0[:, 3:], joint_limits.as_tensor(self.device))
 
-        denorm_pred_x0 = pred_x0
-        denorm_pred_x0[:, :3] = denormalize(pred_x0[:, :3], trans_limits)
-        denorm_pred_x0[:, 3:] = denormalize(pred_x0[:, 3:], joint_limits)
-
+        id_quat_rot = torch.tensor([0., 0., 0., 1.], device = self.device).view(1, 4).repeat(B, 1)
         denorm_pred_x0_quat = torch.cat([denorm_pred_x0[:, :3], id_quat_rot, denorm_pred_x0[:, 3:]], dim=-1)
         obj_pcd = data['pos'].to(self.device)
-        hand_model.update_kinematics(q = denorm_pred_x0_quat)
-        hand_pcd = hand_model.get_surface_points(q= denorm_pred_x0_quat).to(dtype=torch.float32)
-        
+
+        self.metadata.update_kinematics(denorm_pred_x0_quat)
+        hand_pts = self.metadata.get_surface_points(denorm_pred_x0_quat).to(dtype=torch.float32)
+
         if not data['normal'].is_cuda:
             normal = torch.tensor(data['normal']).to(self.device)
         else:
@@ -176,17 +161,16 @@ class DDPM(nn.Module):
         obj_pcd = torch.func.rearrange(obj_pcd, '(b n) c -> b n c', b=B, n=normal.shape[1])
         obj_pcd_nor = torch.cat((obj_pcd, normal), dim=-1).to(dtype=torch.float32)
         
-        ERF_loss_value = ERF_loss(obj_pcd_nor, hand_pcd)
-        dis_keypoint = hand_model.get_dis_keypoints(q= denorm_pred_x0_quat)
+        ERF_loss_value = ERF_loss(obj_pcd_nor, hand_pts)
+        dis_keypoint = self.metadata.get_dis_keypoints(denorm_pred_x0_quat)
         SPF_loss_value = SPF_loss(dis_keypoint, obj_pcd_nor)
-        hand_keypoint = hand_model.get_keypoints(q= denorm_pred_x0_quat)
+        hand_keypoint = self.metadata.get_keypoints(denorm_pred_x0_quat)
         SRF_loss_value = SRF_loss(hand_keypoint)
         loss_dfm = self.criterion(output, noise)
         
-        # loss = loss_dfm  + SPF_loss_value + ERF_loss_value
         loss = loss_dfm  + SRF_loss_value + SPF_loss_value + ERF_loss_value
         return {'loss': loss, 'pred': pred_x0}
-    
+
     def model_predict(self, x_t: torch.Tensor, t: torch.Tensor, cond: torch.Tensor) -> Tuple:
         """ Get and process model prediction
 

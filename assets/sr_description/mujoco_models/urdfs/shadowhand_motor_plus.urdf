@@ -228,10 +228,10 @@
     <child link="rh_imu"/>
     <origin rpy="-1.5707963 3.141592 0.0" xyz="0.01785 0.00765 0.049125"/>
   </joint>
-  <sensor name="rh_imu" update_rate="100">
+  <!-- <sensor name="rh_imu" update_rate="100">
     <parent link="rh_imu"/>
     <origin rpy="0 0 0" xyz="0 0 0"/>
-  </sensor>
+  </sensor> -->
   <transmission name="rh_palm_transmission">
     <type>sr_mechanism_model/SimpleTransmission</type>
     <actuator name="rh_WRJ1">
@@ -243,7 +243,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_palm">
-    <sensor name="rh_palm_contact" type="contact">
+    <!-- <sensor name="rh_palm_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -256,7 +256,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_palm</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
   </gazebo>
   <link name="rh_ffknuckle">
     <inertial>
@@ -302,7 +302,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_ffknuckle">
-    <sensor name="rh_ffknuckle_contact" type="contact">
+    <!-- <sensor name="rh_ffknuckle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -315,7 +315,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_ff/knuckle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <material>Gazebo/Grey</material>
   </gazebo>
   <link name="rh_ffproximal">
@@ -361,7 +361,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_ffproximal">
-    <sensor name="rh_ffproximal_contact" type="contact">
+    <!-- <sensor name="rh_ffproximal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -374,7 +374,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_ff/proximal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_ffmiddle">
@@ -435,7 +435,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_ffmiddle">
-    <sensor name="rh_ffmiddle_contact" type="contact">
+    <!-- <sensor name="rh_ffmiddle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -448,7 +448,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_ff/middle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_ffdistal">
@@ -508,7 +508,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_ffdistal">
-    <sensor name="rh_ffdistal_contact" type="contact">
+    <!-- <sensor name="rh_ffdistal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -521,7 +521,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_ff/distal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <mu1 value="500.0"/>
     <mu2 value="500.0"/>
     <kp value="10000000.0"/>
@@ -572,7 +572,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_mfknuckle">
-    <sensor name="rh_mfknuckle_contact" type="contact">
+    <!-- <sensor name="rh_mfknuckle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -585,7 +585,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_mf/knuckle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <material>Gazebo/Grey</material>
   </gazebo>
   <link name="rh_mfproximal">
@@ -631,7 +631,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_mfproximal">
-    <sensor name="rh_mfproximal_contact" type="contact">
+    <!-- <sensor name="rh_mfproximal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -644,7 +644,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_mf/proximal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_mfmiddle">
@@ -702,7 +702,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_mfmiddle">
-    <sensor name="rh_mfmiddle_contact" type="contact">
+    <!-- <sensor name="rh_mfmiddle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -715,7 +715,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_mf/middle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_mfdistal">
@@ -775,7 +775,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_mfdistal">
-    <sensor name="rh_mfdistal_contact" type="contact">
+    <!-- <sensor name="rh_mfdistal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -788,7 +788,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_mf/distal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <mu1 value="500.0"/>
     <mu2 value="500.0"/>
     <kp value="10000000.0"/>
@@ -839,7 +839,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_rfknuckle">
-    <sensor name="rh_rfknuckle_contact" type="contact">
+    <!-- <sensor name="rh_rfknuckle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -852,7 +852,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_rf/knuckle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <material>Gazebo/Grey</material>
   </gazebo>
   <link name="rh_rfproximal">
@@ -898,7 +898,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_rfproximal">
-    <sensor name="rh_rfproximal_contact" type="contact">
+    <!-- <sensor name="rh_rfproximal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -911,7 +911,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_rf/proximal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_rfmiddle">
@@ -970,7 +970,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_rfmiddle">
-    <sensor name="rh_rfmiddle_contact" type="contact">
+    <!-- <sensor name="rh_rfmiddle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -983,7 +983,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_rf/middle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_rfdistal">
@@ -1043,7 +1043,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_rfdistal">
-    <sensor name="rh_rfdistal_contact" type="contact">
+    <!-- <sensor name="rh_rfdistal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1056,7 +1056,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_rf/distal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <mu1 value="500.0"/>
     <mu2 value="500.0"/>
     <kp value="10000000.0"/>
@@ -1106,7 +1106,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_lfmetacarpal">
-    <sensor name="rh_lfmetacarpal_contact" type="contact">
+    <!-- <sensor name="rh_lfmetacarpal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1119,7 +1119,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_lf/metacarpal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_lfknuckle">
@@ -1166,7 +1166,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_lfknuckle">
-    <sensor name="rh_lfknuckle_contact" type="contact">
+    <!-- <sensor name="rh_lfknuckle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1179,7 +1179,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_lf/knuckle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <material>Gazebo/Grey</material>
   </gazebo>
   <link name="rh_lfproximal">
@@ -1225,7 +1225,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_lfproximal">
-    <sensor name="rh_lfproximal_contact" type="contact">
+    <!-- <sensor name="rh_lfproximal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1238,7 +1238,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_lf/proximal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_lfmiddle">
@@ -1297,7 +1297,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_lfmiddle">
-    <sensor name="rh_lfmiddle_contact" type="contact">
+    <!-- <sensor name="rh_lfmiddle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1310,7 +1310,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_lf/middle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_lfdistal">
@@ -1370,7 +1370,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_lfdistal">
-    <sensor name="rh_lfdistal_contact" type="contact">
+    <!-- <sensor name="rh_lfdistal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1383,7 +1383,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_lf/distal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <mu1 value="500.0"/>
     <mu2 value="500.0"/>
     <kp value="10000000.0"/>
@@ -1435,7 +1435,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_thbase">
-    <sensor name="rh_thbase_contact" type="contact">
+    <!-- <sensor name="rh_thbase_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1448,7 +1448,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_th/base</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>false</selfCollide>
   </gazebo>
   <link name="rh_thproximal">
@@ -1496,7 +1496,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_thproximal">
-    <sensor name="rh_thproximal_contact" type="contact">
+    <!-- <sensor name="rh_thproximal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1509,7 +1509,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_th/proximal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>false</selfCollide>
   </gazebo>
   <link name="rh_thhub">
@@ -1557,7 +1557,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_thhub">
-    <sensor name="rh_thhub_contact" type="contact">
+    <!-- <sensor name="rh_thhub_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1570,7 +1570,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_th/hub</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <link name="rh_thmiddle">
@@ -1624,7 +1624,7 @@
   </transmission>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_thmiddle">
-    <sensor name="rh_thmiddle_contact" type="contact">
+    <!-- <sensor name="rh_thmiddle_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1637,7 +1637,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_th/middle</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <selfCollide>true</selfCollide>
   </gazebo>
   <!-- common -->
@@ -1691,7 +1691,7 @@
   </joint>
   <!-- prefix can be anything but usually is "r_" or  "l_" for right and left hands distinction -->
   <gazebo reference="rh_thdistal">
-    <sensor name="rh_thdistal_contact" type="contact">
+    <!-- <sensor name="rh_thdistal_contact" type="contact">
       <always_on>1</always_on>
       <update_rate>1000.0</update_rate>
       <contact>
@@ -1704,7 +1704,7 @@
         <updateRate>100.0</updateRate>
         <bumperTopicName>contacts/rh_th/distal</bumperTopicName>
       </plugin>
-    </sensor>
+    </sensor> -->
     <mu1 value="500.0"/>
     <mu2 value="500.0"/>
     <kp value="10000000.0"/>

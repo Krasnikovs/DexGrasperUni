@@ -7,7 +7,8 @@ data
 *.egg-info
 models/*
 params/*
-!params/default.yaml
+!params/default_train.yaml
+!params/default_sample.yaml
 !params/sr_dex_hand_limits.yaml
 datasets/*
 assets/urdf

@@ -20,6 +20,8 @@ from models.ddpm import DDPM, DDPMParams
 from models.unet import UNetModel, UNetParams
 from optimizer.grasp_with_object import GraspWithObjectParams
 
+def as_numpy(tensor: torch.tensor):
+    return tensor.cpu().detach().numpy()
 
 def get_device():
 
@@ -52,7 +54,7 @@ def save_model(model, path):
         Path(path)
     torch.save(model.state_dict(), path)
 
-class HandParams:
+class HandParams_:
 
     _NORMALIZE_LOWER = -1.
     _NORMALIZE_UPPER = 1.
@@ -108,7 +110,7 @@ class HandParams:
         return joint_angle_denorm
 
 @dataclass
-class HandParamsT:
+class HandParams:
     class Limits:
         def __init__(self, lower, upper):
             self.lower = lower
@@ -181,6 +183,17 @@ class HandParamsT:
             device=device
         )
 
+class Limits:
+    def __init__(self, lower, upper):
+        self.lower = lower
+        self.upper = upper
+
+    def as_tensor(self, device = 'cpu') -> torch.Tensor:
+        return Limits(
+            torch.tensor(self.lower, device=device) if not torch.is_tensor(self.lower) else self.lower.to(device),
+            torch.tensor(self.upper, device=device) if not torch.is_tensor(self.upper) else self.upper.to(device)
+            )
+
 class HandMetadata:
 
     class Joints:
@@ -194,7 +207,22 @@ class HandMetadata:
             self.lower = lower
             self.upper = upper
 
-    def __init__(self, params: HandParamsT):
+        def as_numpy(self) -> np.ndarray:
+            if isinstance(self.lower, torch.Tensor):
+                self.lower = as_numpy(self.lower)
+            if isinstance(self.upper, torch.Tensor):
+                self.upper = as_numpy(self.upper)
+            return self.Joints()
+
+        @classmethod
+        def as_tensor(self, device = 'cpu') -> np.ndarray:
+            if not isinstance(self.lower, torch.Tensor):
+                self.lower = torch.tensor(self.lower, device=device)
+            if not isinstance(self.upper, torch.Tensor):
+                self.upper = torch.tensor(self.upper, device=device)
+            return self
+
+    def __init__(self, params: HandParams):
 
         self.shape_create = {
             Box: self.create_box,
@@ -210,23 +238,28 @@ class HandMetadata:
         }
 
         self.device = params.device
-        # self.batch_size = params.batch_size
+        self.batch_size = params.batch_size
 
         hand_limits = yaml.load(Path(params.hand_limit_path).open('rb'), yaml.Loader)
         # np.array([hand_limits["joint_min_value"], hand_limits["joint_max_value"]])
-        self.joint_limits = self.Joints(
-            hand_limits["joint_names"], 
+        
+
+        self.joint_names = hand_limits["joint_names"]
+
+        self.joint_limits = Limits( 
             np.array(hand_limits["joint_min_value"], dtype=np.float32), 
-            np.array(hand_limits["joint_max_value"], dtype=np.float32))
+            np.array(hand_limits["joint_max_value"], dtype=np.float32)
+            )
 
         # self.global_lower = np.array(hand_limits["global_lower"])
         # self.global_upper = np.array(hand_limits["global_upper"])
 
-        self.translate_limits = self.Translate(
+        self.translate_limits = Limits(
             np.array(hand_limits["global_lower"], dtype=np.float32),
             np.array(hand_limits["global_upper"], dtype=np.float32)
         )
-        
+
+        self.urdf_assets_file = params.urdf_assets_file
         self.robot = pk.build_chain_from_urdf(open(params.urdf_assets_file).read()).to(dtype=torch.float, device=self.device)
         # self.robot_full = URDF_PARSER.URDF.from_xml_file(params.urdf_assets_file)
 
@@ -271,13 +304,84 @@ class HandMetadata:
             self.collision_points[link.name] = torch.from_numpy(col_pts).to(
                 params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
 
-    @property
-    def limits(self) -> np.ndarray:
-        return self.translate_limits, self.joint_limits
+    # @property
+    # def limits(self) -> np.ndarray:
+    #     return self.translate_limits, self.joint_limits
 
     @property
-    def limits(self) -> np.ndarray:
+    def limits(self) -> np.ndarray: # try to turn to torch 
         return self.translate_limits, self.joint_limits
+
+    def reset_kinematics(self):
+        self.global_translation = None
+        self.global_rotation = None
+        self.current_status = None
+        self.robot = pk.build_chain_from_urdf(open(self.urdf_assets_file).read()).to(dtype=torch.float, device=self.device)
+
+    def update_kinematics(self, trans_joints):
+        # global_translation = q[:,:3]
+        # global_rotation = q[:,:3] could implement like this
+        # global_joints = q[:, -24:]
+
+        if trans_joints.shape[1] == 3+24:
+            self.global_translation = trans_joints[:, :3]
+            self.global_rotation = torch.tensor(np.identity(3)).view(1,3,3).repeat(trans_joints.shape[0],1,1).to(device=self.device, dtype=torch.float32)
+            self.current_status = self.robot.forward_kinematics(trans_joints[:, 3:])
+
+        else:# 3+4+24
+            self.global_translation = trans_joints[:, :3]
+            self.global_rotation = torch.tensor(Rotation.from_quat(as_numpy(trans_joints[:, 3:-24])).as_matrix()).to(device=self.device, dtype=torch.float32)
+            self.current_status = self.robot.forward_kinematics(trans_joints[:, -24:])
+    
+    def get_keypoints(self, q=None):
+        if q is not None:
+            self.update_kinematics(q)
+        
+        keypoints = [self.current_status[link_name].get_matrix()[0,:3,3:].T.expand(self.batch_size, -1, -1) for link_name in self.current_status]
+        keypoints = torch.cat(keypoints, dim=1)
+        keypoints = torch.bmm(keypoints, self.global_rotation.transpose(1, 2)) + self.global_translation.unsqueeze(1)
+        return keypoints
+    
+    def get_dis_keypoints(self, q=None, exluded_links = ['rh_forearm', 'rh_wrist', 'rh_palm']):
+        if q is not None:
+            self.update_kinematics(q)
+
+        collision_points = []
+
+        for link_name in self.collision_points:
+            if len(self.collision_points[link_name]) == 0 and link_name in exluded_links:
+                continue
+            collision_points.append(self.current_status[link_name].transform_points(self.collision_points[link_name]).expand(self.batch_size, -1, -1))
+
+        collision_points = torch.cat(collision_points, dim=1)
+        collision_points = torch.bmm(collision_points, self.global_rotation.transpose(1, 2)) + self.global_translation.unsqueeze(1)
+        
+        return collision_points
+    
+    def get_surface_points(self, q=None, exluded_links = ['rh_forearm', 'rh_wrist']):
+        if q is not None:
+            self.update_kinematics(q)
+        visual_points = []
+        vis_pts = []
+
+        for link_name in self.visual_points:
+            if link_name in exluded_links:
+                continue
+            # trans_matrix = self.current_status[link_name].get_matrix()
+            # vis_ = torch.cat([self.visual_points[link_name], torch.ones((self.visual_points[link_name].shape[0], self.visual_points[link_name].shape[1], 1)).to(self.device)], axis=2)
+            # visual_points.append(
+            #     torch.matmul(trans_matrix, vis_.transpose(1, 2)).transpose(1, 2)[..., :3])
+
+            visual_points.append(self.current_status[link_name].transform_points(self.visual_points[link_name]))
+
+        visual_points = torch.cat(visual_points, 1)
+        # vis_pts = torch.cat(vis_pts, 1)
+        visual_points = torch.matmul(
+            self.global_rotation.float(), 
+            visual_points.transpose(1, 2)
+            ).transpose(1,2) + self.global_translation.unsqueeze(1)
+        
+        return visual_points
 
     def load_mesh(self, geometry):
 
@@ -314,12 +418,6 @@ class HandMetadata:
         except AttributeError:
             rotation = np.identity(3)
             translation = np.array([0, 0, 0])
-
-        try:
-            scale = np.array(
-                geometry.geometry.scale).reshape([1, 3])
-        except:
-            scale = np.array([[1, 1, 1]])
 
         mesh = self.shape_create[type(geometry.geometry)](geometry)
 
