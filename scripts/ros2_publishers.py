@@ -8,7 +8,7 @@ from typing import overload
 
 from tf2_ros import TransformListener, TransformBroadcaster, Buffer
 from geometry_msgs.msg import TransformStamped, Vector3, Quaternion
-from sensor_msgs.msg import PointCloud2, PointField
+from sensor_msgs.msg import PointCloud2, PointField, JointState
 
 type_mappings = [(PointField.INT8, np.dtype('int8')), (PointField.UINT8, np.dtype('uint8')), (PointField.INT16, np.dtype('int16')),
             (PointField.UINT16, np.dtype('uint16')), (PointField.INT32, np.dtype('int32')), (PointField.UINT32, np.dtype('uint32')),

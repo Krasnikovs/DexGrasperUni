@@ -14,11 +14,11 @@ from optimizer.grasp_with_object import GraspWithObject
 
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import JointState, PointCloud2
-from sensor_msgs_py import point_cloud2
-from tf2_ros import TransformListener, Buffer
-from tf2_ros import TransformListener, TransformBroadcaster
-from geometry_msgs.msg import TransformStamped
+# from sensor_msgs.msg import JointState, PointCloud2
+# from sensor_msgs_py import point_cloud2
+# from tf2_ros import TransformListener, Buffer
+# from tf2_ros import TransformListener, TransformBroadcaster
+# from geometry_msgs.msg import TransformStamped
 from ros2_subscribers import PCDSubscriber, TFSubscriber
 from ros2_publishers import JointStatePublisher, TFPublisher
 
@@ -196,7 +196,7 @@ def grasp_pub(model, pcd, pcd_position, device=None, item_name: str = 'cylinder'
     
     # hand_rotation = np.expand_dims(np.identity(3),0)
     hand_rotation = np.expand_dims(Rotation.from_quat(np.array([0, 0, 0, 1]), scalar_first=False).as_matrix(),0)
-    o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
+    # o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
     mesh = o3d.geometry.PointCloud()
     mesh.points = o3d.utility.Vector3dVector(pcd[:,:3])
     # mesh.normals = o3d.utility.Vector3dVector(pcd[:,3:])
@@ -320,23 +320,23 @@ if __name__ == '__main__':
 
     rclpy.init()
 
-    js_node_pub = JointStatePublisherNode(
-        pose_topic=args.joint_state,
-        node_name='model_states'
-    )
+    # js_node_pub = JointStatePublisherNode(
+    #     pose_topic=args.joint_state,
+    #     node_name='model_states'
+    # )
 
-    pcd_node_sub = PCDSubscriberNode(
-        pose_topic = args.pcd,
-        node_name = 'pcd_for_model'
-    )
+    # pcd_node_sub = PCDSubscriberNode(
+    #     pose_topic = args.pcd,
+    #     node_name = 'pcd_for_model'
+    # )
 
-    tf_node_sub = TFSubscriberNode(
-        node_name = 'tf_sub'
-    )
+    # tf_node_sub = TFSubscriberNode(
+    #     node_name = 'tf_sub'
+    # )
 
-    tf_node_pub = TFPublisherNode(
-        node_name = 'tf_pub'
-    )
+    # tf_node_pub = TFPublisherNode(
+    #     node_name = 'tf_pub'
+    # )
 
     # object, pose_and_joints, joint_name_order = grasp_pub(model, device=device, item_name='cylinder')
     rate = tf_node_sub.create_rate(2)
@@ -393,20 +393,25 @@ class GraspPublishNode(Node):
     def __init__(self):
         super().__init__("grasp_pub_node")
 
-        js_node_pub = JointStatePublisher(
-            pose_topic=args.joint_state,
-            node_name='model_states'
+        self.js_pub = JointStatePublisher(
+            topic=args.joint_state
         )
 
-        pcd_node_sub = PCDSubscriber(
-            pose_topic = args.pcd,
-            node_name = 'pcd_for_model'
+        self.pcd_sub = PCDSubscriber(
+            topic = args.pcd
         )
 
-        tf_node_sub = TFSubscriber(
-            node_name = 'tf_sub'
+        self.tf_sub = TFSubscriber(
         )
 
-        tf_node_pub = TFPublisher(
-            node_name = 'tf_pub'
+        self.tf_pub = TFPublisher(
         )
+
+        model.eval()
+        self.model = model 
+
+    def callback(self):
+
+        pts = self.pcd_sub.latest_cloud
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(pts)
