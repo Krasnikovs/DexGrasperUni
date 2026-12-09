@@ -8,7 +8,7 @@ import torch
 # from inspect import isfunction
 import yaml
 from pathlib import Path
-from dataclasses import dataclass, InitVar
+from dataclasses import dataclass, InitVar, field
 from typing import Optional, Literal
 import urdf_parser_py.urdf as URDF_PARSER
 from urdf_parser_py.urdf import (URDF, Box, Cylinder, Mesh, Sphere)
@@ -120,12 +120,7 @@ class HandParams:
     unet_params: Optional[UNetParams]
     grasp_with_object_params: Optional[GraspWithObjectParams]
 
-    joint_names: list
-    joint_min_value: InitVar[np.ndarray]
-    joint_max_value: InitVar[np.ndarray]
-    global_lower: InitVar[np.ndarray]
-    global_upper: InitVar[np.ndarray]
-    device: str
+    device: str = 'cpu'
 
     batch_size: int = 128
     num_workers: int = 0
@@ -143,18 +138,6 @@ class HandParams:
 
     urdf_assets_file: Path = "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
 
-    def __post_init__(
-        self,
-        joint_min_value: np.ndarray,
-        joint_max_value: np.ndarray,
-        global_lower: np.ndarray,
-        global_upper: np.ndarray
-        ):
-        self.hand_limits = self.Limits(
-            np.concat([global_lower, joint_min_value]),
-            np.concat([global_upper, joint_max_value])
-        )
-
     @property
     def limits(self) -> np.ndarray:
         return self.hand_limits
@@ -170,14 +153,13 @@ class HandParams:
     def from_yaml(cls, path: Path, device = "cuda:0"):
 
         params = yaml.load(path.open('rb'), yaml.Loader)
-        hand_params = yaml.load(Path(params['hand_limit_path']).open('rb'), yaml.Loader)
+        # hand_params = yaml.load(Path(params['hand_limit_path']).open('rb'), yaml.Loader)
 
         return cls(
             ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else DDPMParams,
             unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else UNetParams,
             grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject']) if 'GraspWithObject' in params else GraspWithObjectParams,
             hand_limit_path = params['hand_limit_path'],
-            **hand_params,
             **params["dataset"],
             **params["train"],
             device=device
@@ -188,7 +170,7 @@ class Limits:
         self.lower = lower
         self.upper = upper
 
-    def as_tensor(self, device = 'cpu') -> torch.Tensor:
+    def as_tensor(self, device = 'cpu'):
         return Limits(
             torch.tensor(self.lower, device=device) if not torch.is_tensor(self.lower) else self.lower.to(device),
             torch.tensor(self.upper, device=device) if not torch.is_tensor(self.upper) else self.upper.to(device)
@@ -196,31 +178,31 @@ class Limits:
 
 class HandMetadata:
 
-    class Joints:
-        def __init__(self, names, lower, upper):
-            self.names = names
-            self.lower = lower
-            self.upper = upper
+    # class Joints:
+    #     def __init__(self, names, lower, upper):
+    #         self.names = names
+    #         self.lower = lower
+    #         self.upper = upper
 
-    class Translate:
-        def __init__(self, lower, upper):
-            self.lower = lower
-            self.upper = upper
+    # class Translate:
+    #     def __init__(self, lower, upper):
+    #         self.lower = lower
+    #         self.upper = upper
 
-        def as_numpy(self) -> np.ndarray:
-            if isinstance(self.lower, torch.Tensor):
-                self.lower = as_numpy(self.lower)
-            if isinstance(self.upper, torch.Tensor):
-                self.upper = as_numpy(self.upper)
-            return self.Joints()
+    #     def as_numpy(self) -> np.ndarray:
+    #         if isinstance(self.lower, torch.Tensor):
+    #             self.lower = as_numpy(self.lower)
+    #         if isinstance(self.upper, torch.Tensor):
+    #             self.upper = as_numpy(self.upper)
+    #         return self.Joints()
 
-        @classmethod
-        def as_tensor(self, device = 'cpu') -> np.ndarray:
-            if not isinstance(self.lower, torch.Tensor):
-                self.lower = torch.tensor(self.lower, device=device)
-            if not isinstance(self.upper, torch.Tensor):
-                self.upper = torch.tensor(self.upper, device=device)
-            return self
+    #     @classmethod
+    #     def as_tensor(self, device = 'cpu') -> np.ndarray:
+    #         if not isinstance(self.lower, torch.Tensor):
+    #             self.lower = torch.tensor(self.lower, device=device)
+    #         if not isinstance(self.upper, torch.Tensor):
+    #             self.upper = torch.tensor(self.upper, device=device)
+    #         return self
 
     def __init__(self, params: HandParams):
 
@@ -303,10 +285,6 @@ class HandMetadata:
 
             self.collision_points[link.name] = torch.from_numpy(col_pts).to(
                 params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
-
-    # @property
-    # def limits(self) -> np.ndarray:
-    #     return self.translate_limits, self.joint_limits
 
     @property
     def limits(self) -> np.ndarray: # try to turn to torch 

@@ -6,6 +6,7 @@ from typing import Dict
 from scipy.spatial.transform import Rotation
 import open3d as o3d
 import yaml
+from pathlib import Path
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
@@ -317,7 +318,6 @@ if __name__ == '__main__':
     if load_model:
         model = loadWeights(model, URL=args.model, loadOnlyWeights=True)
 
-
     rclpy.init()
 
     # js_node_pub = JointStatePublisherNode(
@@ -415,3 +415,42 @@ class GraspPublishNode(Node):
         pts = self.pcd_sub.latest_cloud
         pcd = o3d.geometry.PointCloud()
         pcd.points = o3d.utility.Vector3dVector(pts)
+
+        cam_tf = self.tf_sub.read_tf(source_frame, camera_frame)
+
+        if pts is None and cam_tf is None:
+            return
+
+        hand_translate, joint_values = self.gen_grasp()
+
+        if self.debug:
+            self.tf_pub.write_tf('world', link[0], joint_tf)
+
+        self.tf_pub.write_tf(self.source_frame, hand_target_frame, hand_target_tf)
+        self.js_pub.callback(joint_name_order, joint_values[:, 3:].cpu().detach().numpy())
+
+    def gen_grasp(self):
+
+        self.model.eps_model.set_scene_model(c = 3, num_points = object_points.shape[1])
+
+        data = {
+            'x': hand_point_joints.to(torch.float32),
+            'pos': torch.tensor(object_points).to(torch.float32),
+            'normal': torch.tensor(object_normals).to(torch.float32),
+            'feat': torch.tensor(object_normals).to(torch.float32),
+            'scene_rot_mat': torch.tensor(hand_rotation).to(torch.float32),
+            'scene_id': item_name
+        }
+
+        data = collate_fn_squeeze_pcd_batch(data)
+        for key in data:
+            if torch.is_tensor(data[key]):
+                data[key] = data[key].to(device)
+
+        outputs = model.sample(data)
+        output = outputs.squeeze(1)[:, -1, :].to(torch.float64)
+
+        translate = as_numpy(output[:3])
+        joints = as_numpy(output[-24:])
+
+        return translate, joints

@@ -1,22 +1,18 @@
 lr: 1e-4
 
-train:
-  batch_size: 128
-  num_workers: 0
-  epochs: 3000 #3000 for small dataset, 100 for large dataset(1M+)
+batch_size: 128
+num_workers: 0
+epochs: 3000 #3000 for small dataset, 100 for large dataset(1M+)
   # log_step: 100
 
-dataset:
-  normalize_x: true
-  normalize_x_trans: true
-  num_points: 2048
-  use_normal: true
+num_points: 2048
+use_normal: true
 
-  data_path: "datasets/Realdex/Realdex"
+data_path: "datasets/Realdex/Realdex"
 
-  # pcds_nors_pattern: "object_pcds_nors.pkl"
-  # data_pattern: "realdex_shadowhand_downsample.pt"
-    
+# pcds_nors_pattern: "object_pcds_nors.pkl"
+# data_pattern: "realdex_shadowhand_downsample.pt"
+  
 DDPM:
   steps: 100
   beta: [0.0001, 0.01]

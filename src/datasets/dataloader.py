@@ -16,28 +16,6 @@ def normalize(a, limits):
 def denormalize(a, limits):
     return ((a + 1) / 2) * (limits.upper - limits.lower + np.finfo(float).eps) + limits.lower
 
-def trans_normalize(self, global_trans: torch.Tensor):
-    global_trans_norm = torch.div((global_trans - self._global_trans_lower), (self._global_trans_upper - self._global_trans_lower))
-    global_trans_norm = global_trans_norm * (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) - (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-    return global_trans_norm
-
-def trans_denormalize(self, global_trans: torch.Tensor):
-    global_trans_denorm = global_trans + (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-    global_trans_denorm /= (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER)
-    global_trans_denorm = global_trans_denorm * (self._global_trans_upper - self._global_trans_lower) + self._global_trans_lower
-    return global_trans_denorm
-
-def angle_normalize(joint_angle: torch.Tensor):
-    joint_angle_norm = torch.div((joint_angle - self._joint_angle_lower), (self._joint_angle_upper - self._joint_angle_lower))
-    joint_angle_norm = joint_angle_norm * (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) - (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-    return joint_angle_norm
-
-def angle_denormalize(self, joint_angle: torch.Tensor):
-    joint_angle_denorm = joint_angle + (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-    joint_angle_denorm /= (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER)
-    joint_angle_denorm = joint_angle_denorm * (self._joint_angle_upper - self._joint_angle_lower) + self._joint_angle_lower
-    return joint_angle_denorm
-
 class GraspDataset(Dataset):
 
     def __init__(self, grasps, object_pcds, params, metadata) -> None:
