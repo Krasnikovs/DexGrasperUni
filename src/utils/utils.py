@@ -127,9 +127,10 @@ class HandParams:
     epochs: int = 3000
     lr: float = 1e-4
 
+    normalize: bool = True
     normalize_x: bool = True
     normalize_x_trans: bool = True
-    num_points: int = 2048
+    num_points: int = None
     use_normal: bool = True
     data_path: Path = "datasets/Realdex/Realdex"
     pcds_nors_pattern: str = "object_pcds_nors.pkl"
@@ -155,6 +156,18 @@ class HandParams:
         params = yaml.load(path.open('rb'), yaml.Loader)
         # hand_params = yaml.load(Path(params['hand_limit_path']).open('rb'), yaml.Loader)
 
+        # normalize = params['normalize']
+        # normalize_x = params['normalize_x']
+        # normalize_x_trans = params['normalize_x_trans']
+        # num_points = params['num_points']
+        # use_normal = params['use_normal']
+        # data_path = params['data_path']
+        # pcds_nors_pattern = params['pcds_nors_pattern']
+        # data_pattern = params['data_pattern']
+        # hand_limit_path = params['hand_limit_path']
+
+        # urdf_assets_file = params['urdf_assets_file']
+
         return cls(
             ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else DDPMParams,
             unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else UNetParams,
@@ -162,6 +175,16 @@ class HandParams:
             hand_limit_path = params['hand_limit_path'],
             **params["dataset"],
             **params["train"],
+            # normalize = normalize,
+            # normalize_x = normalize_x,
+            # normalize_x_trans = normalize_x_trans,
+            # num_points = num_points,
+            # use_normal = use_normal,
+            # data_path = data_path,
+            # pcds_nors_pattern = pcds_nors_pattern,
+            # data_pattern = data_pattern,
+            # hand_limit_path = hand_limit_path,
+            # urdf_assets_file = urdf_assets_file,
             device=device
         )
 

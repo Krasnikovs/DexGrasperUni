@@ -69,7 +69,7 @@ GraspWithObject:
   ERF_loss: 0.4
 
 hand_limit_path: params/sr_dex_hand_limits.yaml
-urdf_assets_file: "assets/sr_description/urdf_assets_meta.json"
+urdf_assets_file: "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
 
 normalize_x: true
 normalize_x_trans: true

@@ -10,8 +10,9 @@ from pathlib import Path
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
-from utils.utils import HandParams_, HandParams, HandMetadata, load_model, get_device
+from utils.utils import HandParams_, HandParams, HandMetadata, load_model, get_device, as_numpy
 from optimizer.grasp_with_object import GraspWithObject
+from datasets.dataloader import normalize, denormalize
 
 import rclpy
 from rclpy.node import Node
@@ -21,111 +22,10 @@ from rclpy.node import Node
 # from tf2_ros import TransformListener, TransformBroadcaster
 # from geometry_msgs.msg import TransformStamped
 from ros2_subscribers import PCDSubscriber, TFSubscriber
-from ros2_publishers import JointStatePublisher, TFPublisher
+from ros2_publishers import JointStatePublisher, TFPublisher, ndarray_to_tf2
 
 import argparse
 import threading
-
-# def tf2_to_numpy(tf):
-    
-#     trans = np.array([
-#         tf.transform.translation.x,
-#         tf.transform.translation.y,
-#         tf.transform.translation.z
-#     ])
-
-#     rot = np.array([
-#         tf.transform.rotation.x,
-#         tf.transform.rotation.y,
-#         tf.transform.rotation.z,
-#         tf.transform.rotation.w
-#     ])
-
-#     return trans, rot
-
-# def numpy_to_tf2(pose = np.array([0,0,0]), quat_obj = np.array([0,0,0,1])):
-#         tf = TransformStamped()
-
-#         tf.header.stamp = rclpy.time.Time().to_msg()
-
-#         pose = pose.flatten().astype(float)
-
-#         tf.transform.translation.x = pose[0]
-#         tf.transform.translation.y = pose[1]
-#         tf.transform.translation.z = pose[2]
-
-#         quat_obj = quat_obj.flatten().astype(float)
-
-#         tf.transform.rotation.x = quat_obj[0]
-#         tf.transform.rotation.y = quat_obj[1]
-#         tf.transform.rotation.z = quat_obj[2]
-#         tf.transform.rotation.w = quat_obj[3]
-
-#         return tf
-
-# class TFPublisherNode(Node):
-#     def __init__(self, node_name='tf_pub'):
-#         super().__init__(node_name)
-#         self.tf_talker = TransformBroadcaster(self)
-
-#     def write_tf(self, source_frame, target_frame, tf):
-
-#         tf.header.frame_id = source_frame
-#         tf.child_frame_id = target_frame
-        
-#         self.tf_talker.sendTransform(
-#             tf
-#         )
-
-# class JointStatePublisherNode(Node):
-#     def __init__(self, pose_topic, node_name):
-#         super().__init__(node_name)
-#         self.pose_pub = self.create_publisher(
-#             JointState,
-#             pose_topic, 
-#             10
-#         )
-
-#     def callback(self, names, data):
-#         msg = JointState()
-#         msg.name = names
-#         msg._position = data.flatten()
-#         self.pose_pub.publish(msg)
-    
-# class PCDSubscriberNode(Node):
-#     def __init__(self, pose_topic, node_name):
-#         super().__init__(node_name)
-#         self.latest_msg = None
-#         self.create_subscription(
-#             PointCloud2,
-#             pose_topic, 
-#             self.listener_callback,
-#             10
-#         )
-
-#     def listener_callback(self, msg):
-#         self.latest_msg = point_cloud2.read_points_numpy(msg)
-
-# class TFSubscriberNode(Node):
-#     def __init__(self, node_name='tf_reader'):
-#         super().__init__(node_name)
-
-#         self.tf_buffer = Buffer()
-#         self.tf_listener = TransformListener(self.tf_buffer, self)
-
-#     def read_tf(self, source_frame, target_frame):
-#         try:
-#             tf = self.tf_buffer.lookup_transform(
-#                 target_frame=source_frame,
-#                 source_frame=target_frame,
-#                 time=rclpy.time.Time()
-#             )
-
-#             return tf2_to_numpy(tf)
-
-#         except Exception as e:
-#             print(f"TF not available: {e}")
-#             return None
 
 def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     """ General collate function used for dataloader.
@@ -142,6 +42,103 @@ def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     batch_data['feat'] = torch.func.rearrange(batch_data['feat'], 'b n c -> (b n) c')
     
     return batch_data
+
+
+class GraspPublishNode(Node):
+
+    def __init__(self, args, params, metadata):
+        super().__init__("grasp_pub_node")
+
+        self.js_pub = JointStatePublisher(
+            topic=args.topic_joint_state
+        )
+
+        self.pcd_sub = PCDSubscriber(
+            topic = args.pcd
+        )
+
+        self.tf_sub = TFSubscriber(
+        )
+
+        self.tf_pub = TFPublisher(
+        )
+
+        self.source_frame = 'world'
+        self.camera_frame = 'cam'
+        self.hand_target_frame = 'hand'
+
+        model.eval()
+        self.model = model
+
+        self.params = params
+        self.metadata = metadata
+
+    def callback(self):
+
+        pts = self.pcd_sub.latest_cloud
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(pts)
+
+        cam_tf = self.tf_sub.read_tf(self.source_frame, self.camera_frame)
+
+        if pts is None and cam_tf is None:
+            return
+
+        joint_values = np.zeros((24))
+        hand_transform = np.identity(4)
+
+        hand_translate, joint_values = self.gen_grasp(
+            pcd,
+            cam_tf,
+            joint_values,
+            hand_transform
+        )
+
+        # if self.debug:
+        #     self.tf_pub.write_tf('world', link[0], joint_tf)
+        hand_target_tf = ndarray_to_tf2(hand_translate)
+
+        self.tf_pub.write_tf(self.source_frame, self.hand_target_frame, hand_target_tf)
+        self.js_pub.callback(self.metadata.joint_name_order, joint_values[:, 3:].cpu().detach().numpy())
+
+    def gen_grasp(self, pcd, camera_, joint_values, hand_transform):
+
+        self.model.eps_model.set_scene_model(c = 3, num_points = pcd.shape[1])
+
+        if self.params.normalize:
+            normalized_hand_translate = normalize(hand_transform)
+            normalized_joint_values = normalize(joint_values[:3,3:])
+
+        hand_point_joints = torch.cat(
+                        [normalized_hand_translate, normalized_joint_values], 
+                        dim=0).requires_grad_(True).unsqueeze(0)
+
+        data = {
+            'x': hand_point_joints.to(torch.float32),
+            'pos': torch.tensor(pcd.points).to(torch.float32),
+            'normal': torch.tensor(pcd.normals).to(torch.float32),
+            'feat': torch.tensor(pcd.normals).to(torch.float32),
+            'scene_rot_mat': torch.tensor(hand_transform).to(torch.float32)
+        }
+
+        data = collate_fn_squeeze_pcd_batch(data)
+        for key in data:
+            if torch.is_tensor(data[key]):
+                data[key] = data[key].to(device)
+
+        outputs = model.sample(data)
+        output = outputs.squeeze(1)[:, -1, :].to(torch.float64)
+
+        translate = as_numpy(output[:3])
+        joints = as_numpy(output[-24:])
+
+        trans_limits, joint_limits = self.metadata.limits
+
+        if self.params.normalize:
+            translate = denormalize(translate, trans_limits)
+            joints = denormalize(joints, joint_limits)
+
+        return translate, joints
 
 def saveWeights(model, URL = './test0.pth', saveStateOnly = True):
     print("Saving weights...")
@@ -282,7 +279,7 @@ if __name__ == '__main__':
 
     parser.add_argument(
         "--params_path",
-        default="params/default_train.yaml",
+        default="params/default_sample.yaml",
         type=Path
     )
 
@@ -292,11 +289,8 @@ if __name__ == '__main__':
         type=Path
     )
 
-    parser.add_argument(
-        "--item",
-    )
-
     args = parser.parse_args()
+    rclpy.init()
 
     device = get_device()
 
@@ -306,19 +300,24 @@ if __name__ == '__main__':
 
     model = load_model(params, metadata)
 
+    gpn = GraspPublishNode(args, params, metadata)
 
-    params = yaml.safe_load(open(args.paramsPath, 'r'))
+    # params = yaml.safe_load(open(args.paramsPath, 'r'))
 
-    model = UNetModel(params['UNetModel'], device).to(device)
-    model = DDPM(model, False, device, params['DDPM']).to(device)
-    optim = GraspWithObject(params['grasp_with_object'], device)
-    model.set_optimizer(optim)
+    # model = UNetModel(params['UNetModel'], device).to(device)
+    # model = DDPM(model, False, device, params['DDPM']).to(device)
+    # optim = GraspWithObject(params['grasp_with_object'], device)
+    # model.set_optimizer(optim)
 
-    load_model = True
-    if load_model:
-        model = loadWeights(model, URL=args.model, loadOnlyWeights=True)
+    # load_model = True
+    # if load_model:
+    #     model = loadWeights(model, URL=args.model, loadOnlyWeights=True)
 
-    rclpy.init()
+    try:
+        while rclpy.ok():
+            gpn.callback()
+    except:
+        pass
 
     # js_node_pub = JointStatePublisherNode(
     #     pose_topic=args.joint_state,
@@ -339,118 +338,51 @@ if __name__ == '__main__':
     # )
 
     # object, pose_and_joints, joint_name_order = grasp_pub(model, device=device, item_name='cylinder')
-    rate = tf_node_sub.create_rate(2)
+    # rate = tf_node_sub.create_rate(2)
 
-    executor = rclpy.executors.MultiThreadedExecutor()
-    executor.add_node(js_node_pub)
-    executor.add_node(pcd_node_sub)
-    executor.add_node(tf_node_sub)
+    # executor = rclpy.executors.MultiThreadedExecutor()
+    # executor.add_node(js_node_pub)
+    # executor.add_node(pcd_node_sub)
+    # executor.add_node(tf_node_sub)
 
-    executor_thread = threading.Thread(target=executor.spin, daemon=True)
-    executor_thread.start()
+    # executor_thread = threading.Thread(target=executor.spin, daemon=True)
+    # executor_thread.start()
 
-    object_tf = None
-    object = None
-    item = args.item
-    source_tf = 'world'
-    # target_tf = 'obj_pcd'
-    target_tf = 'cam'
+    # object_tf = None
+    # object = None
+    # item = args.item
+    # source_tf = 'world'
+    # # target_tf = 'obj_pcd'
+    # target_tf = 'cam'
 
-    print(f'Subscribing to {args.pcd}')
-    print(f'Publishing {args.joint_state}')
-    try:
-        while rclpy.ok():
-            pcd_msg = pcd_node_sub.latest_msg
-            object_tf = tf_node_sub.read_tf(source_tf, target_tf)
+    # print(f'Subscribing to {args.pcd}')
+    # print(f'Publishing {args.joint_state}')
+    # try:
+    #     while rclpy.ok():
+    #         pcd_msg = pcd_node_sub.latest_msg
+    #         object_tf = tf_node_sub.read_tf(source_tf, target_tf)
 
-            if object_tf is None:
-                rate.sleep()
+    #         if object_tf is None:
+    #             rate.sleep()
             
-            if pcd_msg is not None and object_tf is not None:
-                # print('Generating grasp')
-                if pcd_msg.data.shape == 0:
-                    continue
+    #         if pcd_msg is not None and object_tf is not None:
+    #             # print('Generating grasp')
+    #             if pcd_msg.data.shape == 0:
+    #                 continue
 
-                if object is None:
-                    object, pose_and_joints, joint_name_order, pred_links = grasp_pub(model, device=device, pcd=pcd_msg, pcd_position=object_tf, item_name=item)
-                    joint_name_order = [f'rh_{joint}' for joint in joint_name_order]
+    #             if object is None:
+    #                 object, pose_and_joints, joint_name_order, pred_links = grasp_pub(model, device=device, pcd=pcd_msg, pcd_position=object_tf, item_name=item)
+    #                 joint_name_order = [f'rh_{joint}' for joint in joint_name_order]
 
-                for link in pred_links:
-                    tf = numpy_to_tf2(link[1].cpu().detach().numpy())
-                    tf_node_pub.write_tf('world', link[0], tf)
-                js_node_pub.callback(joint_name_order, pose_and_joints[:, 3:].cpu().detach().numpy())
-                pcd_node_sub.latest_msg = None
-                object_tf = None
-    except KeyboardInterrupt:
-        # rclpy.shutdown()
-        pass
+    #             for link in pred_links:
+    #                 tf = numpy_to_tf2(link[1].cpu().detach().numpy())
+    #                 tf_node_pub.write_tf('world', link[0], tf)
+    #             js_node_pub.callback(joint_name_order, pose_and_joints[:, 3:].cpu().detach().numpy())
+    #             pcd_node_sub.latest_msg = None
+    #             object_tf = None
+    # except KeyboardInterrupt:
+    #     # rclpy.shutdown()
+    #     pass
 
     # rclpy.shutdown()
     print('done')
-
-class GraspPublishNode(Node):
-
-    def __init__(self):
-        super().__init__("grasp_pub_node")
-
-        self.js_pub = JointStatePublisher(
-            topic=args.joint_state
-        )
-
-        self.pcd_sub = PCDSubscriber(
-            topic = args.pcd
-        )
-
-        self.tf_sub = TFSubscriber(
-        )
-
-        self.tf_pub = TFPublisher(
-        )
-
-        model.eval()
-        self.model = model 
-
-    def callback(self):
-
-        pts = self.pcd_sub.latest_cloud
-        pcd = o3d.geometry.PointCloud()
-        pcd.points = o3d.utility.Vector3dVector(pts)
-
-        cam_tf = self.tf_sub.read_tf(source_frame, camera_frame)
-
-        if pts is None and cam_tf is None:
-            return
-
-        hand_translate, joint_values = self.gen_grasp()
-
-        if self.debug:
-            self.tf_pub.write_tf('world', link[0], joint_tf)
-
-        self.tf_pub.write_tf(self.source_frame, hand_target_frame, hand_target_tf)
-        self.js_pub.callback(joint_name_order, joint_values[:, 3:].cpu().detach().numpy())
-
-    def gen_grasp(self):
-
-        self.model.eps_model.set_scene_model(c = 3, num_points = object_points.shape[1])
-
-        data = {
-            'x': hand_point_joints.to(torch.float32),
-            'pos': torch.tensor(object_points).to(torch.float32),
-            'normal': torch.tensor(object_normals).to(torch.float32),
-            'feat': torch.tensor(object_normals).to(torch.float32),
-            'scene_rot_mat': torch.tensor(hand_rotation).to(torch.float32),
-            'scene_id': item_name
-        }
-
-        data = collate_fn_squeeze_pcd_batch(data)
-        for key in data:
-            if torch.is_tensor(data[key]):
-                data[key] = data[key].to(device)
-
-        outputs = model.sample(data)
-        output = outputs.squeeze(1)[:, -1, :].to(torch.float64)
-
-        translate = as_numpy(output[:3])
-        joints = as_numpy(output[-24:])
-
-        return translate, joints
