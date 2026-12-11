@@ -71,10 +71,10 @@ def ndarray_to_tf2(T: np.ndarray, R: np.ndarray = np.array([0., 0., 0., 1.])) ->
         return tf
 
 class JointStatePublisher:
-    def __init__(self, pose_topic, node_name):
-        self.pose_pub = self.create_publisher(
+    def __init__(self, node: Node, topic):
+        self.pose_pub = node.create_publisher(
             JointState,
-            pose_topic, 
+            topic,
             10
         )
 

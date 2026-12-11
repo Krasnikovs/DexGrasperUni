@@ -1,12 +1,13 @@
-num_points: 2048
-use_normal: true
+params:
+  num_points: 2048
+  use_normal: true
 
-hand_limit_path: params/sr_dex_hand_limits.yaml
-urdf_assets_file: "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
+  hand_limit_path: params/sr_dex_hand_limits.yaml
+  urdf_assets_file: "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
 
-normalize: true
-normalize_x: true
-normalize_x_trans: true
+  normalize: true
+  normalize_x: true
+  normalize_x_trans: true
     
 DDPM:
   steps: 100

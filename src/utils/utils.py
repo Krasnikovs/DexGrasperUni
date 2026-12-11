@@ -38,7 +38,7 @@ def get_device():
 
     return device
 
-def load_model(params, metadata, weight_path, load_weight: bool = False):
+def load_model(params, metadata, weight_path = None, load_weight: bool = False):
     unet_model = UNetModel(params.unet_params, device=params.device).to(params.device)
     model = DDPM(unet_model, False, params=params.ddpm_params, metadata=metadata, device=params.device).to(params.device)
     
@@ -110,22 +110,30 @@ class HandParams_:
         return joint_angle_denorm
 
 @dataclass
+class TrainParams:
+    batch_size: int = 128
+    num_workers: int = 0
+    epochs: int = 3000
+    lr: float = 1e-4
+
+@dataclass
 class HandParams:
     class Limits:
         def __init__(self, lower, upper):
             self.lower = lower
             self.upper = upper
 
-    ddpm_params: Optional[DDPMParams]
-    unet_params: Optional[UNetParams]
-    grasp_with_object_params: Optional[GraspWithObjectParams]
+    ddpm_params: Optional[DDPMParams] = None
+    unet_params: Optional[UNetParams] = None
+    grasp_with_object_params: Optional[GraspWithObjectParams] = None
+    train_params: Optional[TrainParams] = None
 
     device: str = 'cpu'
 
-    batch_size: int = 128
-    num_workers: int = 0
-    epochs: int = 3000
-    lr: float = 1e-4
+    # batch_size: int = 128
+    # num_workers: int = 0
+    # epochs: int = 3000
+    # lr: float = 1e-4
 
     normalize: bool = True
     normalize_x: bool = True
@@ -167,26 +175,30 @@ class HandParams:
         # hand_limit_path = params['hand_limit_path']
 
         # urdf_assets_file = params['urdf_assets_file']
+        # cls(**params['params'])
 
-        return cls(
-            ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else DDPMParams,
-            unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else UNetParams,
-            grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject']) if 'GraspWithObject' in params else GraspWithObjectParams,
-            hand_limit_path = params['hand_limit_path'],
-            **params["dataset"],
-            **params["train"],
-            # normalize = normalize,
-            # normalize_x = normalize_x,
-            # normalize_x_trans = normalize_x_trans,
-            # num_points = num_points,
-            # use_normal = use_normal,
-            # data_path = data_path,
-            # pcds_nors_pattern = pcds_nors_pattern,
-            # data_pattern = data_pattern,
-            # hand_limit_path = hand_limit_path,
-            # urdf_assets_file = urdf_assets_file,
+        instance = cls(
+            # ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else None,
+            # unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else None,
+            # grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject']) if 'GraspWithObject' in params else None,
+            # train_params = TrainParams(**params['train']) if 'train' in params else None
+            **params['params'],
             device=device
         )
+
+        if 'DDPM' in params:
+            instance.ddpm_params = DDPMParams(**params['DDPM'])
+        if 'UNetModel' in params:
+            instance.unet_params = UNetParams(**params['UNetModel'])
+        if 'GraspWithObject' in params:
+            instance.grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject'])
+        if 'train' in params:
+            instance.train_params = TrainParams(**params['train'])
+
+        return instance
+        
+
+
 
 class Limits:
     def __init__(self, lower, upper):
@@ -243,7 +255,7 @@ class HandMetadata:
         }
 
         self.device = params.device
-        self.batch_size = params.batch_size
+        self.batch_size = params.train_self.batch_size if not params.train_params is None else 1
 
         hand_limits = yaml.load(Path(params.hand_limit_path).open('rb'), yaml.Loader)
         # np.array([hand_limits["joint_min_value"], hand_limits["joint_max_value"]])
@@ -291,9 +303,9 @@ class HandMetadata:
             vis_pts = np.asarray(vis_pcd.points)
 
             self.visual_points[link.name] = torch.from_numpy(vis_pts).to(
-                params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+                params.device, dtype=torch.float32).unsqueeze(0).repeat(self.batch_size, 1, 1)
             # self.visual_normals[link.name] = torch.from_numpy(vis_pcd.normals).to(
-            #     params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+            #     params.device, dtype=torch.float32).unsqueeze(0).repeat(self.batch_size, 1, 1)
             
             col_mesh = o3d.geometry.TriangleMesh()
 
@@ -307,7 +319,7 @@ class HandMetadata:
             col_pts = np.asarray(col_pcd.points)
 
             self.collision_points[link.name] = torch.from_numpy(col_pts).to(
-                params.device, dtype=torch.float32).unsqueeze(0).repeat(params.batch_size, 1, 1)
+                params.device, dtype=torch.float32).unsqueeze(0).repeat(self.batch_size, 1, 1)
 
     @property
     def limits(self) -> np.ndarray: # try to turn to torch 

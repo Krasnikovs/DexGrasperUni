@@ -105,6 +105,8 @@ class PCDFilter(Node): # name yet to be decided
             self.get_logger().error(f"No value provided for depth info topic")
             return
 
+        self.cam_params = None
+        self.depth_sub = None
         # maybe can make pcd method in a function, that is called here
         if not args.path_mesh is None:
             self.get_logger().info(f"Found path for mesh file. Ignoring depth topic")
@@ -118,7 +120,6 @@ class PCDFilter(Node): # name yet to be decided
             return
 
         else:
-            self.cam_params = None
             self.depth_sub = ImageSubscriber(
                 node=self,
                 image_topic=args.topic_depth,
@@ -128,7 +129,6 @@ class PCDFilter(Node): # name yet to be decided
             if args.debug:
                 cv.namedWindow("Depth window", cv.WINDOW_NORMAL)
                 cv.resizeWindow("Depth window", (640, 480))
-            self.load_calib(args.path_handeye)
 
             if not args.topic_rgb is None:
                 self.rgb_sub = ImageSubscriber(
@@ -154,6 +154,8 @@ class PCDFilter(Node): # name yet to be decided
             pcd_topic = args.topic_pcd
         )
 
+        self.load_handeye(args.path_handeye)
+
         self.get_logger().info(f"Pointcloud will be published to topic {args.topic_pcd} with frame id {'cam'}")
 
         self.debug = args.debug
@@ -163,7 +165,7 @@ class PCDFilter(Node): # name yet to be decided
 
     def callback(self):
 
-        if self.cam_params is None:
+        if self.cam_params is None and self.depth_sub is not None:
             if self.depth_sub.latest_info_msg is None:
                 self.get_logger().warning(f"A value for depth camera parameters, has not been recieved from topic: {self.depth_sub.info_sub.topic}")
                 return
@@ -218,7 +220,7 @@ class PCDFilter(Node): # name yet to be decided
         return pcd
 
     def file_to_pcd(self):
-        return self.pcd
+        return self.pcd.sample_points_uniformly(len(self.pcd.vertices))
 
     def read_pcd_file(self):
         pass
@@ -227,7 +229,7 @@ class PCDFilter(Node): # name yet to be decided
         intrinsics = Intrinsics.load_file(path)
         self.cam_params = CameraParams(self.T_b_w, intrinsics)
 
-    def load_calib(self, path):
+    def load_handeye(self, path):
         with open(path, 'r') as f:
             calib = yaml.safe_load(f)
 
@@ -296,7 +298,7 @@ if __name__ == '__main__':
     parser.add_argument(
         "--path_mesh",
         help="cameras topic to aquire images",
-        # default="datasets/Realdex/Realdex/meshdata/box.obj"
+        default="datasets/Realdex/Realdex/meshdata/box.obj"
     )
 
     parser.add_argument(

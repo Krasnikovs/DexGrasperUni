@@ -21,7 +21,7 @@ from rclpy.node import Node
 # from tf2_ros import TransformListener, Buffer
 # from tf2_ros import TransformListener, TransformBroadcaster
 # from geometry_msgs.msg import TransformStamped
-from ros2_subscribers import PCDSubscriber, TFSubscriber
+from ros2_subscribers import PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
 from ros2_publishers import JointStatePublisher, TFPublisher, ndarray_to_tf2
 
 import argparse
@@ -38,8 +38,10 @@ def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     offset = torch.IntTensor(offset)
     batch_data['offset'] = offset
 
-    batch_data['pos'] = torch.func.rearrange(batch_data['pos'], 'b n c -> (b n) c')
-    batch_data['feat'] = torch.func.rearrange(batch_data['feat'], 'b n c -> (b n) c')
+    if len(batch_data['pos'].shape) == 3:
+        batch_data['pos'] = torch.func.rearrange(batch_data['pos'], 'b n c -> (b n) c')
+    if len(batch_data['feat'].shape) == 3:
+        batch_data['feat'] = torch.func.rearrange(batch_data['feat'], 'b n c -> (b n) c')
     
     return batch_data
 
@@ -50,17 +52,21 @@ class GraspPublishNode(Node):
         super().__init__("grasp_pub_node")
 
         self.js_pub = JointStatePublisher(
-            topic=args.topic_joint_state
+            node = self,
+            topic = args.topic_joint_state
         )
 
         self.pcd_sub = PCDSubscriber(
-            topic = args.pcd
+            node = self,
+            topic = args.topic_pcd
         )
 
         self.tf_sub = TFSubscriber(
+            node = self
         )
 
         self.tf_pub = TFPublisher(
+            node = self,
         )
 
         self.source_frame = 'world'
@@ -76,13 +82,13 @@ class GraspPublishNode(Node):
     def callback(self):
 
         pts = self.pcd_sub.latest_cloud
-        pcd = o3d.geometry.PointCloud()
-        pcd.points = o3d.utility.Vector3dVector(pts)
-
-        cam_tf = self.tf_sub.read_tf(self.source_frame, self.camera_frame)
+        cam_tf = self.tf_sub.read_tf(self.camera_frame, self.source_frame)
 
         if pts is None and cam_tf is None:
             return
+
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(pointcloud2_to_ndarray(pts))
 
         joint_values = np.zeros((24))
         hand_transform = np.identity(4)
@@ -103,11 +109,13 @@ class GraspPublishNode(Node):
 
     def gen_grasp(self, pcd, camera_, joint_values, hand_transform):
 
-        self.model.eps_model.set_scene_model(c = 3, num_points = pcd.shape[1])
+        self.model.eps_model.set_scene_model(c = 3, num_points = len(pcd.points))
+
+        trans_limits, joint_limits = self.metadata.limits
 
         if self.params.normalize:
-            normalized_hand_translate = normalize(hand_transform)
-            normalized_joint_values = normalize(joint_values[:3,3:])
+            normalized_hand_translate = torch.tensor(normalize(hand_transform[:3,3:].T, trans_limits)).squeeze()
+            normalized_joint_values = torch.tensor(normalize(joint_values, joint_limits))
 
         hand_point_joints = torch.cat(
                         [normalized_hand_translate, normalized_joint_values], 
@@ -131,8 +139,6 @@ class GraspPublishNode(Node):
 
         translate = as_numpy(output[:3])
         joints = as_numpy(output[-24:])
-
-        trans_limits, joint_limits = self.metadata.limits
 
         if self.params.normalize:
             translate = denormalize(translate, trans_limits)
@@ -284,7 +290,7 @@ if __name__ == '__main__':
     )
 
     parser.add_argument(
-        "--model_load_path",
+        "--path_model_load",
         default="models/example/model_epoch_699-26_10_13.pth",
         type=Path
     )
@@ -298,7 +304,7 @@ if __name__ == '__main__':
 
     metadata = HandMetadata(params)
 
-    model = load_model(params, metadata)
+    model = load_model(params, metadata, args.path_model_load)
 
     gpn = GraspPublishNode(args, params, metadata)
 
@@ -313,10 +319,19 @@ if __name__ == '__main__':
     # if load_model:
     #     model = loadWeights(model, URL=args.model, loadOnlyWeights=True)
 
+    rate = gpn.create_rate(2)
+
+    exec = rclpy.executors.MultiThreadedExecutor()
+    exec.add_node(gpn)
+
+    executor_thread = threading.Thread(target=exec.spin, daemon=True)
+    executor_thread.start()
+
     try:
         while rclpy.ok():
             gpn.callback()
-    except:
+            rate.sleep()
+    except KeyboardInterrupt:
         pass
 
     # js_node_pub = JointStatePublisherNode(

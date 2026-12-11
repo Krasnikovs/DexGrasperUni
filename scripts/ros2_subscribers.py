@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 
-from sensor_msgs.msg import Image, PointCloud2
+from sensor_msgs.msg import Image, PointCloud2, PointField
 from sensor_msgs.msg import CameraInfo
 
 from tf2_ros import TransformListener, Buffer
@@ -83,6 +83,57 @@ def imgmsg_to_ndarray(msg):
 		data = data[...,0]
 	return data
 
+def tf2_to_ndarray(tf):
+    
+    trans = np.array([
+        tf.transform.translation.x,
+        tf.transform.translation.y,
+        tf.transform.translation.z
+    ])
+
+    rot = np.array([
+        tf.transform.rotation.x,
+        tf.transform.rotation.y,
+        tf.transform.rotation.z,
+        tf.transform.rotation.w
+    ])
+
+    return trans, rot
+
+type_mappings = [(PointField.INT8, np.dtype('int8')), (PointField.UINT8, np.dtype('uint8')), (PointField.INT16, np.dtype('int16')),
+            (PointField.UINT16, np.dtype('uint16')), (PointField.INT32, np.dtype('int32')), (PointField.UINT32, np.dtype('uint32')),
+            (PointField.FLOAT32, np.dtype('float32')), (PointField.FLOAT64, np.dtype('float64'))]
+
+pftype_to_nptype = dict((pftype, nptype) for pftype, nptype in type_mappings)
+
+def pointcloud2_to_ndarray(pcd_msg, stamp=None, frame_id=None):
+    '''Converts a numpy record array to a sensor_msgs.msg.PointCloud2.
+    '''
+    
+    dtype_list = []
+    for field in pcd_msg.fields:
+        dtype_list.append((field.name, pftype_to_nptype[field.datatype]))
+
+    dtype = np.dtype(dtype_list)
+    pcd_array = np.fromstring(pcd_msg.data.tobytes(), dtype=dtype).view((np.float32, len(dtype)))
+
+    # itemsize = cloud_arr.itemsize
+
+    # if stamp is not None:
+    #     cloud_msg.header.stamp = stamp
+    # if frame_id is not None:
+    #     cloud_msg.header.frame_id = frame_id
+    # cloud_msg.height = 1
+    # cloud_msg.width = cloud_arr.shape[0]
+    # cloud_msg.fields = dtype_to_fields(cloud_arr.dtype)
+    # cloud_msg.is_bigendian = False # assumption
+    # cloud_msg.point_step = itemsize * cloud_arr.shape[1]
+    # cloud_msg.row_step = itemsize * cloud_arr.shape[1] * cloud_arr.shape[0]
+    # cloud_msg.is_dense = True
+    # cloud_msg.data = cloud_arr.tobytes()
+
+    return pcd_array
+
 class ImageSubscriber:
     def __init__(self, node: Node, image_topic: str, info_topic: str = None):
 
@@ -118,13 +169,13 @@ class ImageSubscriber:
         self.latest_info_msg = msg
 
 class PCDSubscriber:
-    def __init__(self, node: Node, pcd_topic: str):
+    def __init__(self, node: Node, topic: str):
 
         self.latest_cloud = None
 
         self.subscription = node.create_subscription(
             PointCloud2,
-            pcd_topic,
+            topic,
             self.listener_callback,
             10)
 
@@ -135,8 +186,8 @@ class PCDSubscriber:
 class TFSubscriber:
     def __init__(self, node: Node):
 
-        # node.tf_buffer = Buffer()
-        self.tf_listener = TransformListener()
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, node)
 
     def read_tf(self, source_frame, target_frame):
         try:
