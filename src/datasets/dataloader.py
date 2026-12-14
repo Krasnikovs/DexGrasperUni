@@ -40,7 +40,7 @@ class GraspDataset(Dataset):
         #     self.hand_params.angle_normalize(torch.tensor(grasp.joint_values))
         #     ],dim=0).requires_grad_(True)
 
-        p = [i.replace('rh_', '') for i in self.params.joint_names]
+        p = [i.replace('rh_', '') for i in self.metadata.joint_names]
         idn_ph = [p.index(item) for i, item in enumerate(grasp._joint_names)]
         idn_hp = [grasp._joint_names.index(item) for i, item in enumerate(p)]
         # hand_values = np.concat([grasp.translation, grasp.joint_values[idn_hp]])

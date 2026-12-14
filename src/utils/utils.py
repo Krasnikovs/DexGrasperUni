@@ -18,7 +18,7 @@ import pytorch_kinematics as pk
 
 from models.ddpm import DDPM, DDPMParams
 from models.unet import UNetModel, UNetParams
-from optimizer.grasp_with_object import GraspWithObjectParams
+from optimizer.grasp_with_object import GraspWithObjectParams, GraspWithObject
 
 def as_numpy(tensor: torch.tensor):
     return tensor.cpu().detach().numpy()
@@ -38,11 +38,15 @@ def get_device():
 
     return device
 
-def load_model(params, metadata, weight_path = None, load_weight: bool = False):
+def load_model(params, metadata, weight_path = None, load_weight: bool = False, set_optimizer: bool = False):
     unet_model = UNetModel(params.unet_params, device=params.device).to(params.device)
     model = DDPM(unet_model, False, params=params.ddpm_params, metadata=metadata, device=params.device).to(params.device)
+
+    if set_optimizer:
+        optim = GraspWithObject(params, metadata, device=params.device)
+        model.set_optimizer(optim)
     
-    if load_weight:
+    if weight_path is not None:
         state_dict = torch.load(weight_path)
         model.load_state_dict(state_dict)
 
@@ -115,6 +119,7 @@ class TrainParams:
     num_workers: int = 0
     epochs: int = 3000
     lr: float = 1e-4
+    data_path: str = "datasets/Realdex/Realdex"
 
 @dataclass
 class HandParams:
@@ -255,7 +260,7 @@ class HandMetadata:
         }
 
         self.device = params.device
-        self.batch_size = params.train_self.batch_size if not params.train_params is None else 1
+        self.batch_size = params.train_params.batch_size if not params.train_params is None else 1
 
         hand_limits = yaml.load(Path(params.hand_limit_path).open('rb'), yaml.Loader)
         # np.array([hand_limits["joint_min_value"], hand_limits["joint_max_value"]])
@@ -263,10 +268,10 @@ class HandMetadata:
 
         self.joint_names = hand_limits["joint_names"]
 
-        self.joint_limits = Limits( 
-            np.array(hand_limits["joint_min_value"], dtype=np.float32), 
-            np.array(hand_limits["joint_max_value"], dtype=np.float32)
-            )
+        # self.joint_limits = Limits( 
+        #     np.array(hand_limits["joint_min_value"], dtype=np.float32), 
+        #     np.array(hand_limits["joint_max_value"], dtype=np.float32)
+        # )
 
         # self.global_lower = np.array(hand_limits["global_lower"])
         # self.global_upper = np.array(hand_limits["global_upper"])
@@ -285,7 +290,26 @@ class HandMetadata:
         self.visual_normals = {}
         urdf_info = URDF.from_xml_string(open(params.urdf_assets_file).read())
 
+        self.joint_names_ = []
+        joint_lower = []
+        joint_upper = []
+
         o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
+
+        for joint_name, joint_info in urdf_info.joint_map.items():
+
+            if not joint_info.type == 'revolute':
+                continue
+
+            self.joint_names_.append(joint_name)
+            joint_lower.append(joint_info.limit.lower)
+            joint_upper.append(joint_info.limit.upper)
+
+        self.joint_limits = Limits( 
+            np.array(joint_lower, dtype=np.float32), 
+            np.array(joint_upper, dtype=np.float32)
+        )
+
         for i_link, link in enumerate(urdf_info.links):
 
             if len(link.visuals) == 0 and len(link.collisions) == 0:

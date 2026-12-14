@@ -115,7 +115,7 @@ if __name__ == '__main__':
 
     dataset = GraspDataset.load(params, metadata)
 
-    dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.batch_size, shuffle=True)
+    dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.train_params.batch_size, shuffle=True)
 
     model = load_model(params, metadata, args.model_load_path, True)
 
@@ -124,8 +124,8 @@ if __name__ == '__main__':
         dataloader, 
         device=device, 
         model_URL=args.model_save_path, 
-        epoch_rate=params.epochs, 
-        learning_rate=params.lr
+        epoch_rate=params.train_params.epochs, 
+        learning_rate=float(params.train_params.lr)
         )
     
     saveWeights(model, URL=args.model_save_path, saveStateOnly=True)

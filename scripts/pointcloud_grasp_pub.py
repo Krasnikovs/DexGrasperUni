@@ -89,6 +89,7 @@ class GraspPublishNode(Node):
 
         pcd = o3d.geometry.PointCloud()
         pcd.points = o3d.utility.Vector3dVector(pointcloud2_to_ndarray(pts))
+        pcd.estimate_normals()
 
         joint_values = np.zeros((24))
         hand_transform = np.identity(4)
@@ -102,10 +103,11 @@ class GraspPublishNode(Node):
 
         # if self.debug:
         #     self.tf_pub.write_tf('world', link[0], joint_tf)
+
         hand_target_tf = ndarray_to_tf2(hand_translate)
 
         self.tf_pub.write_tf(self.source_frame, self.hand_target_frame, hand_target_tf)
-        self.js_pub.callback(self.metadata.joint_name_order, joint_values[:, 3:].cpu().detach().numpy())
+        self.js_pub.callback(self.metadata.joint_names_, joint_values)
 
     def gen_grasp(self, pcd, camera_, joint_values, hand_transform):
 
@@ -123,9 +125,9 @@ class GraspPublishNode(Node):
 
         data = {
             'x': hand_point_joints.to(torch.float32),
-            'pos': torch.tensor(pcd.points).to(torch.float32),
-            'normal': torch.tensor(pcd.normals).to(torch.float32),
-            'feat': torch.tensor(pcd.normals).to(torch.float32),
+            'pos': torch.tensor(np.expand_dims(np.asarray(pcd.points),axis=0)).to(torch.float32),
+            'normal': torch.tensor(np.expand_dims(np.asarray(pcd.normals),axis=0)).to(torch.float32),
+            'feat': torch.tensor(np.expand_dims(np.asarray(pcd.normals),axis=0)).to(torch.float32),
             'scene_rot_mat': torch.tensor(hand_transform).to(torch.float32)
         }
 
@@ -137,12 +139,28 @@ class GraspPublishNode(Node):
         outputs = model.sample(data)
         output = outputs.squeeze(1)[:, -1, :].to(torch.float64)
 
-        translate = as_numpy(output[:3])
-        joints = as_numpy(output[-24:])
+        translate = as_numpy(output.squeeze()[:3])
+        joints = as_numpy(output.squeeze()[-24:])
 
         if self.params.normalize:
             translate = denormalize(translate, trans_limits)
             joints = denormalize(joints, joint_limits)
+
+        output[:, 3:] = denormalize(output[:, 3:],joint_limits.as_tensor('cuda'))
+        output[:, :3] = denormalize(output[:, :3],trans_limits.as_tensor('cuda'))
+
+        contact_points = model.optimizer.hand_model.get_dis_keypoints()
+        hand_points = model.optimizer.hand_model.get_surface_points(output.to(torch.float32), exluded_links=[])
+
+        hand_pcd = o3d.geometry.PointCloud()
+        contact_pcd = o3d.geometry.PointCloud()
+
+        hand_pcd.points = o3d.utility.Vector3dVector(hand_points.detach().cpu().numpy().squeeze())
+        contact_pcd.points = o3d.utility.Vector3dVector(contact_points.detach().cpu().numpy().squeeze())
+
+        # contact_pcd.translate(np.array([0.2, 0 ,0]))
+
+        o3d.visualization.draw_geometries([pcd, hand_pcd])
 
         return translate, joints
 
@@ -304,7 +322,7 @@ if __name__ == '__main__':
 
     metadata = HandMetadata(params)
 
-    model = load_model(params, metadata, args.path_model_load)
+    model = load_model(params, metadata, args.path_model_load, set_optimizer=True)
 
     gpn = GraspPublishNode(args, params, metadata)
 

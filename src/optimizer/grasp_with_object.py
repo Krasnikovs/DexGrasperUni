@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Optional, Literal
 
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
+from datasets.dataloader import normalize, denormalize
 # from utils.utils import HandParams
 
 @dataclass
@@ -32,29 +33,33 @@ class Optimizer():
 class GraspWithObject(Optimizer):
     _NORMALIZE_LOWER = -1.
     _NORMALIZE_UPPER = 1.
-    def __init__(self, params, device, slurm: bool = False, *args, **kwargs) -> None:
+    def __init__(self, params, metadata, device, slurm: bool = False, *args, **kwargs) -> None:
         self.device = device
 
-        self.hand_params = HandParams(device=self.device)
+        self.params = params.grasp_with_object_params
+        self.metadata = metadata
+        # self.hand_params = HandParams(device=self.device)
 
-        self._BATCH_SIZE = params['batch_size']
-        self.scale = params['grad_scale']
-        self.clip_grad_by_value = params['clip_grad_by_value']
+        self._BATCH_SIZE = 1
+        # self.scale = params['grad_scale']
+        # self.clip_grad_by_value = params['clip_grad_by_value']
         # self.modeling_keys = params['modeling_keys']
-        self.normalize_x = params['normalize_x']
-        self.normalize_x_trans = params['normalize_x_trans']
+        # self.normalize_x = params['normalize_x']
+        # self.normalize_x_trans = params['normalize_x_trans']
 
-        self.asset_dir = params['asset_dir_slurm'] if slurm else params['asset_dir']
+        self.normalize = params.normalize
+
+        # self.asset_dir = params['asset_dir_slurm'] if slurm else params['asset_dir']
         
-        self.hand_model = get_handmodel(params['urdf_assets_file'], batch_size=self._BATCH_SIZE, device=self.device)
-        self.guidance_scale = params['guidance_scale']
-        self.weight_ERF_loss = params['loss_weights']['ERF_loss']
-        self.weight_SPF_loss = params['loss_weights']['SPF_loss']
-        self.weight_SRF_loss = params['loss_weights']['SRF_loss']
+        # self.hand_model = get_handmodel(params['urdf_assets_file'], batch_size=self._BATCH_SIZE, device=self.device)
+        # self.guidance_scale = params['guidance_scale']
+        # self.weight_ERF_loss = params['loss_weights']['ERF_loss']
+        # self.weight_SPF_loss = params['loss_weights']['SPF_loss']
+        # self.weight_SRF_loss = params['loss_weights']['SRF_loss']
 
-        print(f"\033[1;33m[INFO] ERF weight: {self.weight_ERF_loss}\033[0m", "yellow")
-        print(f"\033[1;33m[INFO] SPF weight: {self.weight_SPF_loss}\033[0m", "yellow")
-        print(f"\033[1;33m[INFO] SRF weight: {self.weight_SRF_loss}\033[0m", "yellow")
+        print(f"\033[1;33m[INFO] ERF weight: {self.params.ERF_loss}\033[0m", "yellow")
+        print(f"\033[1;33m[INFO] SPF weight: {self.params.SPF_loss}\033[0m", "yellow")
+        print(f"\033[1;33m[INFO] SRF weight: {self.params.SRF_loss}\033[0m", "yellow")
         print("\033[1;33m[INFO] Modifying ERF and SPF weights can effectively control the generated results you desire.\033[0m", "yellow")
 
     def optimize(self, x: torch.Tensor, data: Dict, t: int) -> torch.Tensor:
@@ -69,19 +74,28 @@ class GraspWithObject(Optimizer):
             The optimizer objective value of current step
         """
         obj_pcd = data['pos'].to(self.device)
-        self.hand_model.update_kinematics(q = x)
-        hand_pcd = self.hand_model.get_surface_points(q= x).to(dtype=torch.float32)
+
+        # self.metadata.reset_kinematics()
+
+        self.metadata.update_kinematics(x)
+        hand_pts = self.metadata.get_surface_points(x).to(dtype=torch.float32)
+
+        # self.hand_model.update_kinematics(q = x)
+        # hand_pcd = self.hand_model.get_surface_points(q= x).to(dtype=torch.float32)
+
         normal = data['normal'].clone().detach().requires_grad_(True).to(self.device)
         obj_pcd = torch.func.rearrange(obj_pcd, '(b n) c -> b n c', b=self._BATCH_SIZE, n=normal.shape[1])
 
         obj_pcd_nor = torch.cat((obj_pcd, normal), dim=-1).to(dtype=torch.float32)
-        ERF_loss_value = ERF_loss(obj_pcd_nor, hand_pcd)
-        dis_keypoint = self.hand_model.get_dis_keypoints(q= x)
+        ERF_loss_value = ERF_loss(obj_pcd_nor, hand_pts)
+        dis_keypoint = self.metadata.get_dis_keypoints(x)
+        # dis_keypoint = self.hand_model.get_dis_keypoints(q= x)
         SPF_loss_value = SPF_loss(dis_keypoint, obj_pcd_nor)
-        hand_keypoint = self.hand_model.get_keypoints(q= x)
+        hand_keypoint = self.metadata.get_keypoints(x)
+        # hand_keypoint = self.hand_model.get_keypoints(q= x)
         SRF_loss_value = SRF_loss(hand_keypoint)
         # return  self.weight_SPF_loss * SPF_loss_value + self.weight_ERF_loss * ERF_loss_value
-        return  self.weight_SRF_loss * SRF_loss_value  + self.weight_SPF_loss * SPF_loss_value + self.weight_ERF_loss * ERF_loss_value
+        return  self.params.SRF_loss * SRF_loss_value  + self.params.SPF_loss * SPF_loss_value + self.params.ERF_loss * ERF_loss_value
     
     def gradient(self, x: torch.Tensor = None, x_0: torch.Tensor= None, data: Dict= None, x_mean: torch.Tensor= None, x_sample: torch.Tensor= None, std = None) -> torch.Tensor:
         """ 
@@ -123,14 +137,14 @@ class GraspWithObject(Optimizer):
             grad_list = []
             for i in range(x.shape[0] // self._BATCH_SIZE):
                 i_x_0_in =x_0[i*self._BATCH_SIZE:(i+1)*self._BATCH_SIZE, :].requires_grad_(True)
-                if self.normalize_x_trans:
-                    i_x_0_in_denorm_trans = self.hand_params.trans_denormalize(i_x_0_in[:, :3])
+                if self.normalize:
+                    i_x_0_in_denorm_trans = denormalize(i_x_0_in[:, :3], self.metadata.translate_limits.as_tensor(i_x_0_in.device))
                 else:
                     i_x_0_in_denorm_trans = i_x_0_in[:, :3]
-                if self.normalize_x:
-                    i_x_0_in_denorm_angle = self.hand_params.angle_denormalize(i_x_0_in[:, 3:])
+                if self.normalize:
+                    i_x_0_in_denorm_angle = denormalize(i_x_0_in[:, -24:], self.metadata.joint_limits.as_tensor(i_x_0_in.device))
                 else:
-                    i_x_0_in_denorm_angle = i_x_0_in[:, 3:]
+                    i_x_0_in_denorm_angle = i_x_0_in[:, -24:]
                 i_x_0_in_denorm = torch.cat([i_x_0_in_denorm_trans, i_x_0_in_denorm_angle], dim=-1)
                 obj = self.optimize(i_x_0_in_denorm, data, t=i)
                 ###TODO
@@ -138,13 +152,13 @@ class GraspWithObject(Optimizer):
                 i_grad = torch.autograd.grad(obj, x, retain_graph=True, allow_unused=True)[0]
                 grad_list.append(i_grad)
             grad = torch.cat(grad_list, dim=0)
-            grad = grad * self.scale
+            grad = grad
             gradient = torch.cat([grad[:, :3], grad[:, 3:]], dim=-1) 
             grad_norm = torch.linalg.norm(gradient, dim=1).view(-1, 1)
             if std.dim() == 1:
                 std = std.unsqueeze(1)
             r = torch.sqrt(torch.tensor(*x_shape)) * std[0,0]
-            guidance_rate = self.guidance_scale
+            guidance_rate = self.params.guidance_scale
             d_star = -r * gradient/ (grad_norm + eps)
             if x_mean !=None:
                 d_sample = x_sample -x_mean

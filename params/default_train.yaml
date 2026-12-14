@@ -1,18 +1,26 @@
-lr: 1e-4
+train:
+  lr: 1e-4
 
-batch_size: 128
-num_workers: 0
-epochs: 3000 #3000 for small dataset, 100 for large dataset(1M+)
-  # log_step: 100
+  batch_size: 128
+  num_workers: 0
+  epochs: 3000
 
-num_points: 2048
-use_normal: true
-
-data_path: "datasets/Realdex/Realdex"
+  data_path: "datasets/Realdex/Realdex"
 
 # pcds_nors_pattern: "object_pcds_nors.pkl"
 # data_pattern: "realdex_shadowhand_downsample.pt"
-  
+
+params:
+  num_points: 2048
+  use_normal: true
+
+  hand_limit_path: params/sr_dex_hand_limits.yaml
+  urdf_assets_file: "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
+
+  normalize: true
+  normalize_x: true
+  normalize_x_trans: true
+
 DDPM:
   steps: 100
   beta: [0.0001, 0.01]
@@ -67,9 +75,3 @@ GraspWithObject:
   SRF_loss: 1.5
   SPF_loss: 1.4
   ERF_loss: 0.4
-
-hand_limit_path: params/sr_dex_hand_limits.yaml
-urdf_assets_file: "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
-
-normalize_x: true
-normalize_x_trans: true
