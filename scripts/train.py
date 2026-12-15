@@ -86,19 +86,19 @@ if __name__ == '__main__':
     )
 
     parser.add_argument(
-        "--params_path",
+        "--path_params",
         default="params/default_train.yaml",
         type=Path
     )
 
     parser.add_argument(
-        "--model_load_path",
+        "--path_model_load",
         default="models/example/model_epoch_699-26_10_13.pth",
         type=Path
     )
 
     parser.add_argument(
-        "--model_save_path",
+        "--path_model_save",
         default="models/26_10_16/model-09_30.pth",
         type=Path
     )

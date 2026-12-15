@@ -460,7 +460,7 @@ class HandMetadata:
 
         mesh.compute_triangle_normals()
 
-        mesh.translate(translation, relative=True)
+        mesh.translate(translation, relative=False)
         mesh.rotate(rotation)
 
         return mesh

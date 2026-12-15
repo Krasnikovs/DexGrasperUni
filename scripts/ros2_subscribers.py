@@ -8,6 +8,7 @@ from tf2_ros import TransformListener, Buffer
 
 import cv2 as cv
 import numpy as np
+from scipy.spatial.transform import Rotation
 # from cv_bridge import CvBridge
 
 import threading
@@ -85,11 +86,11 @@ def imgmsg_to_ndarray(msg):
 
 def tf2_to_ndarray(tf):
     
-    trans = np.array([
+    trans = np.array([[
         tf.transform.translation.x,
         tf.transform.translation.y,
         tf.transform.translation.z
-    ])
+    ]])
 
     rot = np.array([
         tf.transform.rotation.x,
@@ -98,7 +99,11 @@ def tf2_to_ndarray(tf):
         tf.transform.rotation.w
     ])
 
-    return trans, rot
+    T = np.identity(4)
+    T[:3,:3] = Rotation.from_quat(rot).as_matrix()
+    T[:3,3:] = trans.T
+
+    return T
 
 type_mappings = [(PointField.INT8, np.dtype('int8')), (PointField.UINT8, np.dtype('uint8')), (PointField.INT16, np.dtype('int16')),
             (PointField.UINT16, np.dtype('uint16')), (PointField.INT32, np.dtype('int32')), (PointField.UINT32, np.dtype('uint32')),
@@ -116,21 +121,6 @@ def pointcloud2_to_ndarray(pcd_msg, stamp=None, frame_id=None):
 
     dtype = np.dtype(dtype_list)
     pcd_array = np.fromstring(pcd_msg.data.tobytes(), dtype=dtype).view((np.float32, len(dtype)))
-
-    # itemsize = cloud_arr.itemsize
-
-    # if stamp is not None:
-    #     cloud_msg.header.stamp = stamp
-    # if frame_id is not None:
-    #     cloud_msg.header.frame_id = frame_id
-    # cloud_msg.height = 1
-    # cloud_msg.width = cloud_arr.shape[0]
-    # cloud_msg.fields = dtype_to_fields(cloud_arr.dtype)
-    # cloud_msg.is_bigendian = False # assumption
-    # cloud_msg.point_step = itemsize * cloud_arr.shape[1]
-    # cloud_msg.row_step = itemsize * cloud_arr.shape[1] * cloud_arr.shape[0]
-    # cloud_msg.is_dense = True
-    # cloud_msg.data = cloud_arr.tobytes()
 
     return pcd_array
 
