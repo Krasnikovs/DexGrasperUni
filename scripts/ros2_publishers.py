@@ -1,8 +1,10 @@
 import rclpy
 from rclpy.node import Node
 
+import sys
 import numpy as np
 from scipy.spatial.transform import Rotation
+import open3d as o3d
 
 from typing import overload
 
@@ -19,38 +21,49 @@ nptype_to_pftype = dict((nptype, pftype) for pftype, nptype in type_mappings)
 def dtype_to_fields(dtype):
     '''Convert a numpy record datatype into a list of PointFields.
     '''
-    datatype=nptype_to_pftype[dtype]
+    # datatype=nptype_to_pftype[dtype]
 
-    fields = [PointField(name='x', offset=0, datatype=datatype, count=1),
-          PointField(name='y', offset=4, datatype=datatype, count=1),
-          PointField(name='z', offset=8, datatype=datatype, count=1),
-        #   PointField(name='x_norm', offset=12, datatype=datatype, count=1),
-        #   PointField(name='y_norm', offset=16, datatype=datatype, count=1),
-        #   PointField(name='z_norm', offset=20, datatype=datatype, count=1)
-          ]
+    fields = []
+    field_names = PointField.get_fields_and_field_types().keys()
+    for name, values in dtype.fields.items():
+        formats, offset = values
+
+        fields.append(PointField(**dict(zip(field_names,[name,offset,nptype_to_pftype[formats.base],formats.shape[0]]))))
+
+    # fields = [PointField(name='x', offset=0, datatype=datatype, count=1),
+    #       PointField(name='y', offset=4, datatype=datatype, count=1),
+    #       PointField(name='z', offset=8, datatype=datatype, count=1),
+          
+    #     #   PointField(name='x_norm', offset=12, datatype=datatype, count=1),
+    #     #   PointField(name='y_norm', offset=16, datatype=datatype, count=1),
+    #     #   PointField(name='z_norm', offset=20, datatype=datatype, count=1)
+    #       ]
     
     return fields
 
-def ndarray_to_pointcloud2(cloud_arr, stamp=None, frame_id=None):
+def ndarray_to_pointcloud2(arr, stamp=None, frame_id=None, field_values=None):
     '''Converts a numpy record array to a sensor_msgs.msg.PointCloud2.
     '''
-    cloud_arr = cloud_arr.astype(np.float32)
+    # cloud_arr = cloud_arr.astype(np.float32)
     cloud_msg = PointCloud2()
 
-    itemsize = cloud_arr.itemsize
+    itemsize = arr.itemsize
 
     if stamp is not None:
         cloud_msg.header.stamp = stamp
     if frame_id is not None:
         cloud_msg.header.frame_id = frame_id
     cloud_msg.height = 1
-    cloud_msg.width = cloud_arr.shape[0]
-    cloud_msg.fields = dtype_to_fields(cloud_arr.dtype)
-    cloud_msg.is_bigendian = False # assumption
-    cloud_msg.point_step = itemsize * cloud_arr.shape[1]
-    cloud_msg.row_step = itemsize * cloud_arr.shape[1] * cloud_arr.shape[0]
+    cloud_msg.width = arr.shape[0]
+    cloud_msg.fields = dtype_to_fields(arr.dtype)
+    cloud_msg.is_bigendian = (
+		arr.dtype.byteorder == '>' or 
+		arr.dtype.byteorder == '=' and sys.byteorder == 'big'
+	)
+    cloud_msg.point_step = arr.dtype.flags
+    cloud_msg.row_step = arr.dtype.flags * arr.shape[0]
     cloud_msg.is_dense = True
-    cloud_msg.data = cloud_arr.tobytes()
+    cloud_msg.data = arr.tobytes()
 
     return cloud_msg
 
@@ -111,37 +124,38 @@ class PCDPublisher:
         )
 
     def callback(self, data: np.ndarray | PointCloud2, frame: str = 'world'):
-        if not isinstance(data, PointCloud2):
+        if isinstance(data, np.ndarray):
+            field_names = ['x', 'y', 'z']
             msg = ndarray_to_pointcloud2(data, stamp=rclpy.time.Time().to_msg(), frame_id=frame)
+        elif isinstance(data, o3d.geometry.PointCloud):
+            field_names = ['xyz']
+            pts = np.expand_dims(data.points,axis=1).astype(np.float32)
+            formats = [(pts.dtype, pts.shape[-1])]
+
+            if data.has_normals():
+                field_names += ['normals']
+                normals = np.expand_dims(data.normals,axis=1).astype(np.float32)
+                pts = np.concat([pts, normals], axis=1)
+                formats.append((normals.dtype, normals.shape[-1]))
+            if data.has_colors():
+                field_names += ['colors']
+                colors = np.expand_dims(data.colors,axis=1)
+                pts = np.concat([pts, colors], axis=1)
+                formats.append((colors.dtype, colors.shape[-1]))
+        
+            # datatypes = [nptype_to_pftype[pts.dtype]]*len(field_names)
+            # datatypes = [pts.dtype]*len(field_names)
+            # counts = np.ones(len(field_names))
+
+            pts = list(map(tuple,pts))
+            _dtype = np.dtype(list(zip(field_names, formats)), align=True)
+            arr = np.array(pts, dtype=_dtype)
+            
+            msg = ndarray_to_pointcloud2(
+                arr,
+                rclpy.time.Time().to_msg(),
+                frame
+            )
         else:
             msg = data
-        self.pose_pub.publish(msg)
-
-class TFPublisherNode(Node):
-    def __init__(self, node_name='tf_pub'):
-        if node is None:
-            super().__init__(node_name)
-            node = self
-        self.tf_talker = TransformBroadcaster(self)
-
-    def write_tf(self, source_frame, target_frame, t):
-
-        t.header.frame_id = source_frame
-        t.child_frame_id = target_frame
-        
-        self.tf_talker.sendTransform(
-            t
-        )
-
-class PCDPublisherNode(Node):
-    def __init__(self, pcd_topic, node_name):
-        super().__init__(node_name)
-        self.pose_pub = self.create_publisher(
-            PointCloud2,
-            pcd_topic, 
-            10
-        )
-
-    def callback(self, data, frame):
-        msg = ndarray_to_pointcloud2(data, stamp=rclpy.time.Time().to_msg(), frame_id=frame)
         self.pose_pub.publish(msg)

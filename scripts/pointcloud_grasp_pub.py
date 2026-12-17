@@ -45,7 +45,6 @@ def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     
     return batch_data
 
-
 class GraspPublishNode(Node):
 
     def __init__(self, args, params, metadata):
@@ -83,15 +82,20 @@ class GraspPublishNode(Node):
 
     def callback(self):
 
-        pts = self.pcd_sub.latest_cloud
+        pts_msg = self.pcd_sub.latest_cloud
         cam_tf = self.tf_sub.read_tf(self.camera_frame, self.source_frame)
 
-        if pts is None or cam_tf is None:
+        if pts_msg is None or cam_tf is None:
             return
 
+        pts = pointcloud2_to_ndarray(pts_msg)
+
         pcd = o3d.geometry.PointCloud()
-        pcd.points = o3d.utility.Vector3dVector(pointcloud2_to_ndarray(pts))
-        pcd.estimate_normals()
+        pcd.points = o3d.utility.Vector3dVector(pts['xyz'])
+        if 'normals' in pts.dtype.names:
+            pcd.normals = o3d.utility.Vector3dVector(pts['normals'])
+        else:
+            pcd.estimate_normals()
 
         joint_values = np.zeros((24))
         hand_transform = np.identity(4)
@@ -163,6 +167,8 @@ class GraspPublishNode(Node):
 
             o3d.visualization.draw_geometries([pcd, surface_pcd])
 
+        self.metadata.reset_kinematics()
+
         return translate, joints
 
 if __name__ == '__main__':
@@ -201,7 +207,7 @@ if __name__ == '__main__':
 
     device = get_device()
 
-    params = HandParams.from_yaml(args.params_path, device)
+    params = HandParams.from_yaml(args.path_params, device)
 
     metadata = HandMetadata(params)
 
@@ -224,5 +230,6 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
 
+    executor_thread.join()
     # rclpy.shutdown()
     print('done')

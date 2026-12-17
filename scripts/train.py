@@ -8,7 +8,7 @@ from pathlib import Path
 
 from models.ddpm import DDPM
 from models.unet import UNetModel
-from datasets.dataloader import GraspDataset, GraspTestDataset
+from datasets.dataloader import GraspDataset
 from utils.utils import load_model, save_model, HandParams, HandMetadata, get_device
 
 import argparse
@@ -28,26 +28,6 @@ def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     batch_data['feat'] = torch.func.rearrange(batch_data['feat'], 'b n c -> (b n) c')
     
     return batch_data
-
-def saveWeights(model, URL = './test0.pth', saveStateOnly = True):
-    print("Saving weights...")
-    if saveStateOnly:
-        torch.save(model.state_dict(), URL)
-    else:
-        torch.save(model, URL)
-    print(f"Saved model {URL}")
-
-def loadWeights(model, URL = './test0.pth', loadOnlyWeights = True):
-    print(f"Loading weights from {URL}...")
-    
-    if loadOnlyWeights:
-        state_dict = torch.load(URL, weights_only=loadOnlyWeights)
-        model.load_state_dict(state_dict)
-    else:
-        model = torch.load(URL, weights_only=loadOnlyWeights)
-    
-    print('Model loaded')
-    return model
 
 def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, device=None):
     print('Started training')
@@ -128,5 +108,5 @@ if __name__ == '__main__':
         learning_rate=float(params.train_params.lr)
         )
     
-    saveWeights(model, URL=args.model_save_path, saveStateOnly=True)
-    print('done')
+    save_model(model, args.model_save_path)
+    
