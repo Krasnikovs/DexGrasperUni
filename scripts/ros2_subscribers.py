@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 
-from sensor_msgs.msg import Image, PointCloud2, PointField
+from sensor_msgs.msg import Image, PointCloud2, PointField, JointState
 from sensor_msgs.msg import CameraInfo
 
 from tf2_ros import TransformListener, Buffer
@@ -206,3 +206,18 @@ class TFSubscriber:
         except Exception as e:
             print(f"TF not available: {e}")
             return None
+
+class JointStateSubscriber:
+    def __init__(self, node: Node, topic):
+        self.latest_msg = None
+        
+        self.pose_pub = node.create_subscription(
+            JointState,
+            topic,
+            self.callback,
+            10
+        )
+
+    def callback(self, msg):
+
+        self.latest_msg = msg

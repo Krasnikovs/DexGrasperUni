@@ -18,10 +18,9 @@ type_mappings = [(PointField.INT8, np.dtype('int8')), (PointField.UINT8, np.dtyp
 
 nptype_to_pftype = dict((nptype, pftype) for pftype, nptype in type_mappings)
 
-def dtype_to_fields(dtype):
+def dtype_to_fields(dtype) -> list[PointField]:
     '''Convert a numpy record datatype into a list of PointFields.
     '''
-    # datatype=nptype_to_pftype[dtype]
 
     fields = []
     field_names = PointField.get_fields_and_field_types().keys()
@@ -30,21 +29,11 @@ def dtype_to_fields(dtype):
 
         fields.append(PointField(**dict(zip(field_names,[name,offset,nptype_to_pftype[formats.base],formats.shape[0]]))))
 
-    # fields = [PointField(name='x', offset=0, datatype=datatype, count=1),
-    #       PointField(name='y', offset=4, datatype=datatype, count=1),
-    #       PointField(name='z', offset=8, datatype=datatype, count=1),
-          
-    #     #   PointField(name='x_norm', offset=12, datatype=datatype, count=1),
-    #     #   PointField(name='y_norm', offset=16, datatype=datatype, count=1),
-    #     #   PointField(name='z_norm', offset=20, datatype=datatype, count=1)
-    #       ]
-    
     return fields
 
-def ndarray_to_pointcloud2(arr, stamp=None, frame_id=None, field_values=None):
+def ndarray_to_pointcloud2(arr, stamp=None, frame_id=None, field_values=None) -> PointCloud2:
     '''Converts a numpy record array to a sensor_msgs.msg.PointCloud2.
     '''
-    # cloud_arr = cloud_arr.astype(np.float32)
     cloud_msg = PointCloud2()
 
     itemsize = arr.itemsize
@@ -91,10 +80,10 @@ class JointStatePublisher:
             10
         )
 
-    def callback(self, names, data):
+    def callback(self, joint_names, joint_values):
         msg = JointState()
-        msg.name = names
-        msg._position = data.flatten()
+        msg.name = joint_names
+        msg.position = joint_values.flatten().tolist()
         self.pose_pub.publish(msg)
 
 class TFPublisher:

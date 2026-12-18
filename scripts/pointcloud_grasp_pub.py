@@ -21,7 +21,7 @@ from rclpy.node import Node
 # from tf2_ros import TransformListener, Buffer
 # from tf2_ros import TransformListener, TransformBroadcaster
 # from geometry_msgs.msg import TransformStamped
-from ros2_subscribers import PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
+from ros2_subscribers import JointStateSubscriber, PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
 from ros2_publishers import JointStatePublisher, TFPublisher, ndarray_to_tf2
 
 import argparse
@@ -55,6 +55,11 @@ class GraspPublishNode(Node):
             topic = args.topic_joint_state
         )
 
+        self.js_sub = JointStateSubscriber(
+            node = self,
+            topic = args.topic_sub_joint_state
+        )
+
         self.pcd_sub = PCDSubscriber(
             node = self,
             topic = args.topic_pcd
@@ -71,6 +76,7 @@ class GraspPublishNode(Node):
         self.source_frame = 'world'
         self.camera_frame = 'cam'
         self.hand_target_frame = 'hand'
+        self.hand_starting_frame = 'rh_forearm'
 
         model.eval()
         self.model = model
@@ -85,7 +91,13 @@ class GraspPublishNode(Node):
         pts_msg = self.pcd_sub.latest_cloud
         cam_tf = self.tf_sub.read_tf(self.camera_frame, self.source_frame)
 
+        joint_values = self.js_sub.latest_msg
+        hand_tf = self.tf_sub.read_tf(self.hand_starting_frame, self.source_frame)
+
         if pts_msg is None or cam_tf is None:
+            return
+
+        if joint_values is None or hand_tf is None:
             return
 
         pts = pointcloud2_to_ndarray(pts_msg)
@@ -97,8 +109,14 @@ class GraspPublishNode(Node):
         else:
             pcd.estimate_normals()
 
-        joint_values = np.zeros((24))
-        hand_transform = np.identity(4)
+        
+        hand_transform = tf2_to_ndarray(hand_tf)
+
+        dt = np.dtype(list(zip(joint_values.name, [(np.dtype('float64'), 1)]*24)), align=True)
+        a =list(map(tuple, np.expand_dims(joint_values.position, axis=0)))
+
+        # joint_values = np.zeros((24))
+        # hand_transform = np.identity(4)
 
         hand_translate, joint_values = self.gen_grasp(
             pcd,
@@ -178,6 +196,11 @@ if __name__ == '__main__':
     parser.add_argument(
         "--topic_joint_state",
         default="/desired_joint_states",
+    )
+
+    parser.add_argument(
+        "--topic_sub_joint_state",
+        default="/joint_states",
     )
 
     parser.add_argument(
