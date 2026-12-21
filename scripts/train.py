@@ -29,7 +29,7 @@ def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     
     return batch_data
 
-def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 5, device=None):
+def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 1000, device=None):
     print('Started training')
 
     model.train(True)
@@ -79,7 +79,7 @@ if __name__ == '__main__':
 
     parser.add_argument(
         "--path_model_save",
-        default="models/26_10_16/model-09_30.pth",
+        default="models/example/model.pth",
         type=Path
     )
 
@@ -89,7 +89,7 @@ if __name__ == '__main__':
 
     # params = yaml.safe_load(open(args.params_path, 'r'))
 
-    params = HandParams.from_yaml(args.params_path, device)
+    params = HandParams.from_yaml(args.path_params, device)
 
     metadata = HandMetadata(params)
 
@@ -97,16 +97,16 @@ if __name__ == '__main__':
 
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=params.train_params.batch_size, shuffle=True)
 
-    model = load_model(params, metadata, args.model_load_path, True)
+    model = load_model(params, metadata, args.path_model_load, True)
 
     model = train(
         model,
         dataloader, 
         device=device, 
-        model_URL=args.model_save_path, 
+        model_URL=args.path_model_save, 
         epoch_rate=params.train_params.epochs, 
         learning_rate=float(params.train_params.lr)
         )
     
-    save_model(model, args.model_save_path)
+    save_model(model, args.path_model_save)
     

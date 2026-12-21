@@ -167,26 +167,8 @@ class HandParams:
     def from_yaml(cls, path: Path, device = "cuda:0"):
 
         params = yaml.load(path.open('rb'), yaml.Loader)
-        # hand_params = yaml.load(Path(params['hand_limit_path']).open('rb'), yaml.Loader)
-
-        # normalize = params['normalize']
-        # normalize_x = params['normalize_x']
-        # normalize_x_trans = params['normalize_x_trans']
-        # num_points = params['num_points']
-        # use_normal = params['use_normal']
-        # data_path = params['data_path']
-        # pcds_nors_pattern = params['pcds_nors_pattern']
-        # data_pattern = params['data_pattern']
-        # hand_limit_path = params['hand_limit_path']
-
-        # urdf_assets_file = params['urdf_assets_file']
-        # cls(**params['params'])
-
+        
         instance = cls(
-            # ddpm_params = DDPMParams(**params['DDPM']) if 'DDPM' in params else None,
-            # unet_params = UNetParams(**params['UNetModel']) if 'UNetModel' in params else None,
-            # grasp_with_object_params = GraspWithObjectParams(**params['GraspWithObject']) if 'GraspWithObject' in params else None,
-            # train_params = TrainParams(**params['train']) if 'train' in params else None
             **params['params'],
             device=device
         )
@@ -201,9 +183,6 @@ class HandParams:
             instance.train_params = TrainParams(**params['train'])
 
         return instance
-        
-
-
 
 class Limits:
     def __init__(self, lower, upper):
