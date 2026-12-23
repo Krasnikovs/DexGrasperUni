@@ -58,61 +58,6 @@ def save_model(model, path):
         Path(path)
     torch.save(model.state_dict(), path)
 
-class HandParams_:
-
-    _NORMALIZE_LOWER = -1.
-    _NORMALIZE_UPPER = 1.
-
-    def __init__(self, hand_info_path = 'params/sr_dex_hand_limits.yaml', device = 'cpu'):
-        
-        with open(hand_info_path, encoding="utf-8") as grasp_config_file:
-            joint_limit_yaml = yaml.load(grasp_config_file, Loader=yaml.FullLoader)
-
-        self._joint_names = ['WRJ2', 'WRJ1', 'FFJ4', 'FFJ3', 'FFJ2', 'FFJ1', 
-                        'MFJ4', 'MFJ3', 'MFJ2', 'MFJ1', 
-                        'RFJ4', 'RFJ3', 'RFJ2', 'RFJ1', 
-                        'LFJ5', 'LFJ4', 'LFJ3', 'LFJ2', 'LFJ1', 
-                        'THJ5', 'THJ4', 'THJ3', 'THJ2', 'THJ1']
-
-        joint_min_values = dict(zip(joint_limit_yaml['joint_names'], joint_limit_yaml['joint_min_value']))
-        joint_max_values = dict(zip(joint_limit_yaml['joint_names'], joint_limit_yaml['joint_max_value']))
-
-        self._joint_angle_lower = torch.tensor([joint_min_values[f'rh_{joint}'] for joint in self._joint_names]).to(device=device)
-        self._joint_angle_upper = torch.tensor([joint_max_values[f'rh_{joint}'] for joint in self._joint_names]).to(device=device)
-
-        self._global_trans_lower = torch.tensor(joint_limit_yaml['global_lower']).to(device=device)
-        self._global_trans_upper = torch.tensor(joint_limit_yaml['global_upper']).to(device=device)
-        # self._global_trans_lower = torch.tensor([-0.13128923, -0.10665303, -0.45753425]).to(device=device)
-        # self._global_trans_upper = torch.tensor([0.12772022, 0.22954416, -0.21764427]).to(device=device)
-
-    def get_joint_limits(self):
-        return self._joint_angle_lower, self._joint_angle_upper
-
-    def get_global_limits(self):
-        return self._global_trans_lower, self._global_trans_upper
-
-    def trans_normalize(self, global_trans: torch.Tensor):
-        global_trans_norm = torch.div((global_trans - self._global_trans_lower), (self._global_trans_upper - self._global_trans_lower))
-        global_trans_norm = global_trans_norm * (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) - (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-        return global_trans_norm
-
-    def trans_denormalize(self, global_trans: torch.Tensor):
-        global_trans_denorm = global_trans + (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-        global_trans_denorm /= (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER)
-        global_trans_denorm = global_trans_denorm * (self._global_trans_upper - self._global_trans_lower) + self._global_trans_lower
-        return global_trans_denorm
-
-    def angle_normalize(self, joint_angle: torch.Tensor):
-        joint_angle_norm = torch.div((joint_angle - self._joint_angle_lower), (self._joint_angle_upper - self._joint_angle_lower))
-        joint_angle_norm = joint_angle_norm * (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) - (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-        return joint_angle_norm
-
-    def angle_denormalize(self, joint_angle: torch.Tensor):
-        joint_angle_denorm = joint_angle + (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER) / 2
-        joint_angle_denorm /= (self._NORMALIZE_UPPER - self._NORMALIZE_LOWER)
-        joint_angle_denorm = joint_angle_denorm * (self._joint_angle_upper - self._joint_angle_lower) + self._joint_angle_lower
-        return joint_angle_denorm
-
 @dataclass
 class TrainParams:
     batch_size: int = 128
@@ -134,11 +79,6 @@ class HandParams:
     train_params: Optional[TrainParams] = None
 
     device: str = 'cpu'
-
-    # batch_size: int = 128
-    # num_workers: int = 0
-    # epochs: int = 3000
-    # lr: float = 1e-4
 
     normalize: bool = True
     normalize_x: bool = True

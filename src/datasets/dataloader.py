@@ -33,14 +33,18 @@ class GraspDataset(Dataset):
 
         grasp = self.grasps[index]
 
-        p = [i.replace('rh_', '') for i in self.metadata.joint_names]
-        idn_ph = [p.index(item) for i, item in enumerate(grasp._joint_names)]
-        idn_hp = [grasp._joint_names.index(item) for i, item in enumerate(p)]
+        # p = [i.replace('rh_', '') for i in self.metadata.joint_names]
+        # idn_ph = [p.index(item) for i, item in enumerate(grasp._joint_names)]
+        # idn_hp = [grasp._joint_names.index(item) for i, item in enumerate(p)]
 
-        trans_limits, joint_limits = self.metadata.limits
+        if self.params.normalize:
+            trans_limits, joint_limits = self.metadata.limits
 
-        normalized_trans_values = torch.tensor(normalize(grasp.translation, trans_limits))
-        normalized_joint_values = torch.tensor(normalize(grasp.joint_values[idn_hp], joint_limits)[idn_ph])
+            normalized_trans_values = torch.tensor(normalize(grasp.translation, trans_limits))
+            normalized_joint_values = torch.tensor(normalize(grasp.joint_values, joint_limits))
+        else:
+            normalized_trans_values = grasp.translation
+            normalized_joint_values = grasp.joint_values
 
         normalized_hand_values = torch.cat([normalized_trans_values, normalized_joint_values]).to(torch.float32)
 
@@ -51,7 +55,7 @@ class GraspDataset(Dataset):
         rand = np.random.permutation(len(object_pcd))
 
         data = {
-            'x': normalized_hand_values.requires_grad_(True),
+            'x': normalized_hand_values.requires_grad_(True), 
             'pos': rotated_points[rand[:self.params.num_points]], 
             'scene_rot_mat': grasp.rotation.T,
             'scene_id': grasp.item_name,
@@ -64,6 +68,8 @@ class GraspDataset(Dataset):
         for key in data:
             if not torch.is_tensor(data[key]) and type(data[key]) is not str:
                 data[key] = torch.tensor(data[key])
+            if torch.is_tensor(data[key]):
+                data[key] = data[key].to(self.params.device)
         
         return data
 

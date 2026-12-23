@@ -13,22 +13,6 @@ from utils.utils import load_model, save_model, HandParams, HandMetadata, get_de
 
 import argparse
 
-def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
-    """ General collate function used for dataloader.
-    This collate function is used for point-transformer
-    """
-    offset, count = [], 0
-    for item in batch_data['pos']:
-        count += item.shape[0]
-        offset.append(count)
-    offset = torch.IntTensor(offset)
-    batch_data['offset'] = offset
-
-    batch_data['pos'] = torch.func.rearrange(batch_data['pos'], 'b n c -> (b n) c')
-    batch_data['feat'] = torch.func.rearrange(batch_data['feat'], 'b n c -> (b n) c')
-    
-    return batch_data
-
 def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 1000, device=None):
     print('Started training')
 
@@ -39,10 +23,9 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 100
         for epoch in range(epoch_rate):
             running_loss = 0.0
             for i, data in enumerate(dataloader):
-                data = collate_fn_squeeze_pcd_batch(data)
-                for key in data:
-                    if torch.is_tensor(data[key]):
-                        data[key] = data[key].to(device)
+                data['offset'] = (torch.arange(data['pos'].shape[0]).to(dtype=torch.int32, device=device) + 1) * data['pos'].shape[1]
+                data['pos'] = torch.func.rearrange(data['pos'], 'b n c -> (b n) c')
+                data['feat'] = torch.func.rearrange(data['feat'], 'b n c -> (b n) c')
 
                 outputs = model(data)
                 loss = outputs['loss']
@@ -53,7 +36,7 @@ def train(model, dataloader, model_URL, learning_rate = 0.0001, epoch_rate = 100
 
                 running_loss += loss.item()
                 
-            print(f'epoch: {epoch} loss: {running_loss/len(dataloader)}')
+            print(f'[INFO] epoch: {epoch} loss: {running_loss/len(dataloader)}')
             save_model(model, f'{model_URL[:-4]}_epoch{model_URL[-4:]}')
     except KeyboardInterrupt:
         save_model(model, f'{model_URL[:-4]}_intr{model_URL[-4:]}')
@@ -86,8 +69,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     device = get_device()
-
-    # params = yaml.safe_load(open(args.params_path, 'r'))
 
     params = HandParams.from_yaml(args.path_params, device)
 
