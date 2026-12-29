@@ -7,20 +7,20 @@ from scipy.spatial.transform import Rotation
 import open3d as o3d
 import yaml
 from pathlib import Path
-
-from models.ddpm import DDPM
-from models.unet import UNetModel
-from utils.utils import HandParams_, HandParams, HandMetadata, load_model, get_device, as_numpy
-from optimizer.grasp_with_object import GraspWithObject
-from datasets.dataloader import normalize, denormalize
+import argparse
+import threading
 
 import rclpy
 from rclpy.node import Node
-from ros2_subscribers import JointStateSubscriber, PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
-from ros2_publishers import JointStatePublisher, TFPublisher, ndarray_to_tf2
 
-import argparse
-import threading
+from utils.utils import HandParams, HandMetadata, get_device, as_numpy
+from utils.model import load_model
+from utils.utils import normalize, denormalize
+from utils.ros2 import JointStateSubscriber, PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
+from utils.ros2 import JointStatePublisher, TFPublisher, ndarray_to_tf2
+
+# from ros2_subscribers import JointStateSubscriber, PCDSubscriber, TFSubscriber, tf2_to_ndarray, pointcloud2_to_ndarray
+# from ros2_publishers import JointStatePublisher, TFPublisher, ndarray_to_tf2
 
 def collate_fn_squeeze_pcd_batch(batch_data) -> Dict:
     """ General collate function used for dataloader.
@@ -86,13 +86,13 @@ class GraspPublishNode(Node):
         pts_msg = self.pcd_sub.latest_cloud
         cam_tf = self.tf_sub.read_tf(self.camera_frame, self.source_frame)
 
-        joint_values = self.js_sub.latest_msg
+        joint_msg = self.js_sub.latest_msg
         hand_tf = self.tf_sub.read_tf(self.hand_starting_frame, self.source_frame)
 
         if pts_msg is None or cam_tf is None:
             return
 
-        if joint_values is None or hand_tf is None:
+        if joint_msg is None or hand_tf is None:
             return
 
         pts = pointcloud2_to_ndarray(pts_msg)
@@ -103,30 +103,26 @@ class GraspPublishNode(Node):
             pcd.normals = o3d.utility.Vector3dVector(pts['normals'])
         else:
             pcd.estimate_normals()
-
         
         hand_transform = tf2_to_ndarray(hand_tf)
 
-        dt = np.dtype(list(zip(joint_values.name, [(np.dtype('float64'), 1)]*24)), align=True)
-        a =list(map(tuple, np.expand_dims(joint_values.position, axis=0)))
+        dt = np.dtype(list(zip(joint_msg.name, [(np.dtype('float64'), 1)]*24)), align=True)
+        joint_value_list = list(map(tuple, np.expand_dims(joint_msg.position, axis=0)))
 
-        # joint_values = np.zeros((24))
-        # hand_transform = np.identity(4)
+        structured_joint_values = np.array(joint_value_list, dtype=dt)
+        joint_values = np.array(structured_joint_values[self.metadata.joint_names_].tolist()).squeeze()
 
-        hand_translate, joint_values = self.gen_grasp(
+        hand_translate_pred, joint_values_pred = self.gen_grasp(
             pcd,
             cam_tf,
             joint_values,
             hand_transform
         )
 
-        # if self.debug:
-        #     self.tf_pub.write_tf('world', link[0], joint_tf)
-
-        hand_target_tf = ndarray_to_tf2(hand_translate)
+        hand_target_tf = ndarray_to_tf2(hand_translate_pred)
 
         self.tf_pub.write_tf(self.source_frame, self.hand_target_frame, hand_target_tf)
-        self.js_pub.callback(self.metadata.joint_names_, joint_values)
+        self.js_pub.callback(self.metadata.joint_names_, joint_values_pred)
 
     def gen_grasp(self, pcd, camera_tf, joint_values, hand_transform):
 
@@ -152,7 +148,11 @@ class GraspPublishNode(Node):
             'scene_rot_mat': torch.tensor(hand_transform).to(torch.float32)
         }
 
-        data = collate_fn_squeeze_pcd_batch(data)
+        data['offset'] = (torch.arange(data['pos'].shape[0]).to(dtype=torch.int32, device=device) + 1) * data['pos'].shape[1]
+        data['pos'] = torch.func.rearrange(data['pos'], 'b n c -> (b n) c')
+        data['feat'] = torch.func.rearrange(data['feat'], 'b n c -> (b n) c')
+
+        # data = collate_fn_squeeze_pcd_batch(data)
         for key in data:
             if torch.is_tensor(data[key]):
                 data[key] = data[key].to(device)

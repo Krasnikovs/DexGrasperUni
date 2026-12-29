@@ -7,20 +7,21 @@ import torch.functional as F
 from dataclasses import dataclass
 from typing import Optional, Literal
 
+from utils.layout import GraspWithObjectParams
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
-from datasets.dataloader import normalize, denormalize
-# from utils.utils import HandParams
+# from datasets.dataloader import normalize, denormalize
+from utils.utils import denormalize
 
-@dataclass
-class GraspWithObjectParams:
-    guidance_scale: float = 1
-    grad_scale: float = 0.2
-    # clip_grad_by_value: dict = {"min": -0.1, "max": 0.1}
-    clip_grad_by_min: float = -0.1
-    clip_grad_by_max: float = 0.1
-    SRF_loss: float = 1.5
-    SPF_loss: float = 1.4
-    ERF_loss: float = 0.4
+# @dataclass
+# class GraspWithObjectParams:
+#     guidance_scale: float = 1
+#     grad_scale: float = 0.2
+#     # clip_grad_by_value: dict = {"min": -0.1, "max": 0.1}
+#     clip_grad_by_min: float = -0.1
+#     clip_grad_by_max: float = 0.1
+#     SRF_loss: float = 1.5
+#     SPF_loss: float = 1.4
+#     ERF_loss: float = 0.4
 
 class Optimizer():
 
@@ -57,10 +58,10 @@ class GraspWithObject(Optimizer):
         # self.weight_SPF_loss = params['loss_weights']['SPF_loss']
         # self.weight_SRF_loss = params['loss_weights']['SRF_loss']
 
-        print(f"\033[1;33m[INFO] ERF weight: {self.params.ERF_loss}\033[0m", "yellow")
-        print(f"\033[1;33m[INFO] SPF weight: {self.params.SPF_loss}\033[0m", "yellow")
-        print(f"\033[1;33m[INFO] SRF weight: {self.params.SRF_loss}\033[0m", "yellow")
-        print("\033[1;33m[INFO] Modifying ERF and SPF weights can effectively control the generated results you desire.\033[0m", "yellow")
+        print(f"\033[1;33m[INFO] ERF weight: {self.params.ERF_loss}\033[0m")
+        print(f"\033[1;33m[INFO] SPF weight: {self.params.SPF_loss}\033[0m")
+        print(f"\033[1;33m[INFO] SRF weight: {self.params.SRF_loss}\033[0m")
+        print("\033[1;33m[INFO] Modifying ERF and SPF weights can effectively control the generated results you desire.\033[0m")
 
     def optimize(self, x: torch.Tensor, data: Dict, t: int) -> torch.Tensor:
         """ Compute gradient for optimizer constraint

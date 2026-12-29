@@ -4,17 +4,19 @@ import open3d as o3d
 from scipy.spatial.transform import Rotation
 import yaml
 from typing import Dict, Callable, List
-
-from ros2_subscribers import ImageSubscriber
-from ros2_publishers import TFPublisher, PCDPublisher
-from sensor_msgs.msg import CameraInfo
-import rclpy
-from rclpy.node import Node
-
 import threading
 import argparse
 from os.path import join
 from dataclasses import dataclass
+
+import rclpy
+from rclpy.node import Node
+
+# from ros2_subscribers import ImageSubscriber
+# from ros2_publishers import TFPublisher, PCDPublisher
+from utils.ros2 import ImageSubscriber
+from utils.ros2 import TFPublisher, PCDPublisher
+from sensor_msgs.msg import CameraInfo
 
 # from collections import OrderedDict
 
@@ -312,6 +314,8 @@ if __name__ == '__main__':
 
     pf = PCDFilter(args)
 
+    rate = pf.create_rate(2)
+
     exec = rclpy.executors.MultiThreadedExecutor()
     exec.add_node(pf)
 
@@ -321,6 +325,7 @@ if __name__ == '__main__':
     try:
         while rclpy.ok():
             pf.callback()
+            rate.sleep()
             
     except KeyboardInterrupt:
         cv.destroyAllWindows()

@@ -10,23 +10,24 @@ from typing import Optional, Literal
 
 # from utils.utils import ResBlock, SpatialTransformer
 # from utils.utils import timestep_embedding
+from utils.layout import UNetParams
 from models.pointtransformer import PointTransformerEnc, PointTransformerBlock
 
-@dataclass
-class UNetParams:
-    d_x: int = 27
-    d_model: int = 512
-    time_embed_mult: int = 2
-    nblocks: int = 4
-    transformer_depth: int = 1
-    resblock_dropout: float = 0.0
-    transformer_num_heads: int = 8
-    transformer_dim_head: int = 64
-    transformer_dropout: float = 0.1
-    transformer_mult_ff: int = 2
-    context_dim: int = 512
-    use_position_embedding: bool = False
-    freeze_scene_model: bool = False
+# @dataclass
+# class UNetParams:
+#     d_x: int = 27
+#     d_model: int = 512
+#     time_embed_mult: int = 2
+#     nblocks: int = 4
+#     transformer_depth: int = 1
+#     resblock_dropout: float = 0.0
+#     transformer_num_heads: int = 8
+#     transformer_dim_head: int = 64
+#     transformer_dropout: float = 0.1
+#     transformer_mult_ff: int = 2
+#     context_dim: int = 512
+#     use_position_embedding: bool = False
+#     freeze_scene_model: bool = False
 
 def timestep_embedding(timesteps, dim, max_period=10000, repeat_only=False):
     """

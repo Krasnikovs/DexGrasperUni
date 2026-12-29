@@ -6,20 +6,22 @@ from dataclasses import dataclass, field
 from copy import copy
 from typing import Optional, Literal
 
+from utils.layout import DDPMParams
 from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
 # from utils.utils import HandParams
 from models.schedule import make_schedule_ddpm 
-from datasets.dataloader import normalize, denormalize
+# from datasets.dataloader import normalize, denormalize
+from utils.utils import denormalize
 
-@dataclass
-class DDPMParams:
-    steps: int = 100
-    beta: list[int] = field(default_factory=lambda: copy([0.0001, 0.01]))
-    beta_schedule: Literal['linear'] = 'linear'
-    s: float = 0.008
-    opt_interval: int = 1
-    rand_t_type: Literal['half'] = 'half'
-    loss_type: Literal['l1'] = 'l1'
+# @dataclass
+# class DDPMParams:
+#     steps: int = 100
+#     beta: list[int] = field(default_factory=lambda: copy([0.0001, 0.01]))
+#     beta_schedule: Literal['linear'] = 'linear'
+#     s: float = 0.008
+#     opt_interval: int = 1
+#     rand_t_type: Literal['half'] = 'half'
+#     loss_type: Literal['l1'] = 'l1'
 
 class DDPM(nn.Module):
     def __init__(self, eps_model: nn.Module, has_obser: bool, device, params: DDPMParams, metadata, *args, **kwargs) -> None:
@@ -37,7 +39,7 @@ class DDPM(nn.Module):
 
         self.timesteps = params.steps
         # self.ddpm_schedule = params['schedule_cfg']
-        self.rand_t_type = params.rand_t_type
+        # self.rand_t_type = params.rand_t_type
         
         self.has_observation = has_obser # used in some task giving observation
 
@@ -53,16 +55,13 @@ class DDPM(nn.Module):
                 
         self.optimizer = None
 
-        self.opt_interval = params.opt_interval
-        self.assets_file_path = "assets/sr_description/urdf_assets_meta.json"
+    # def set_joint_limits(self, lower_limit, upper_limit):
+    #     self._joint_angle_lower = lower_limit.to(self.device)
+    #     self._joint_angle_upper = upper_limit.to(self.device)
 
-    def set_joint_limits(self, lower_limit, upper_limit):
-        self._joint_angle_lower = lower_limit.to(self.device)
-        self._joint_angle_upper = upper_limit.to(self.device)
-
-    def set_global_limits(self, lower_limit, upper_limit):
-        self._global_trans_lower = lower_limit.to(self.device)
-        self._global_trans_upper = upper_limit.to(self.device)
+    # def set_global_limits(self, lower_limit, upper_limit):
+    #     self._global_trans_lower = lower_limit.to(self.device)
+    #     self._global_trans_upper = upper_limit.to(self.device)
     
     def apply_observation(self, x_t: torch.Tensor, data: Dict) -> torch.Tensor:
         """ Apply observation to x_t, if self.has_observation if False, this method will return the input
@@ -115,9 +114,9 @@ class DDPM(nn.Module):
         """
         B, *x_shape = data['x'].shape
         
-        if self.rand_t_type == 'all':
+        if self.params.rand_t_type == 'all':
             ts = torch.randint(0, self.timesteps, (B, ), device=self.device).long()
-        elif self.rand_t_type == 'half':
+        elif self.params.rand_t_type == 'half':
             ts = torch.randint(0, self.timesteps, ((B + 1) // 2, ), device=self.device)
             if B % 2 == 1:
                 ts = torch.cat([ts, self.timesteps - ts[:-1] - 1], dim=0).long()
@@ -272,7 +271,7 @@ class DDPM(nn.Module):
 
         if self.optimizer is not None:
             for t in reversed(range(0, self.timesteps)):
-                if t % self.opt_interval == 0:
+                if t % self.params.opt_interval == 0:
                     with torch.enable_grad():
                         x_t = x_t.requires_grad_()
                         x_t_sample, pred_xstart, sample_std, model_mean = self.p_sample(x_t, t, data)

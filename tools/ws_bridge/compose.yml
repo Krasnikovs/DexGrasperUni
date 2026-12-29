@@ -1,0 +1,24 @@
+services:
+  ros-bridge:
+    build: .
+      # args:
+      #   USERNAME: ${USERNAME}
+      #   USER_UID: ${UID:-1000}
+      #   USER_GID: ${GID:-1000}
+    # image: ros-bridge-workspace-0
+    container_name: ros-bridge
+    network_mode: host
+    ipc: host
+    pid: host
+    stdin_open: true
+
+    environment:
+      - DISPLAY=:1
+      - LIBGL_ALWAYS_SOFTWARE=1
+
+    command: /bin/bash
+  
+# volumes:
+#   workspace:
+
+# https://docs.docker.com/guides/ros2/#configure-display-forwarding

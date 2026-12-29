@@ -16,9 +16,10 @@ import open3d as o3d
 from scipy.spatial.transform import Rotation
 import pytorch_kinematics as pk
 
-from models.ddpm import DDPM, DDPMParams
-from models.unet import UNetModel, UNetParams
-from optimizer.grasp_with_object import GraspWithObjectParams, GraspWithObject
+# from models.ddpm import DDPM#, DDPMParams
+# from models.unet import UNetModel#, UNetParams
+# from optimizer.grasp_with_object import GraspWithObject#, GraspWithObjectParams
+from utils.layout import DDPMParams, UNetParams, GraspWithObjectParams, TrainParams
 
 def as_numpy(tensor: torch.tensor):
     return tensor.cpu().detach().numpy()
@@ -38,25 +39,31 @@ def get_device():
 
     return device
 
-def load_model(params, metadata, weight_path = None, load_weight: bool = False, set_optimizer: bool = False):
-    unet_model = UNetModel(params.unet_params, device=params.device).to(params.device)
-    model = DDPM(unet_model, False, params=params.ddpm_params, metadata=metadata, device=params.device).to(params.device)
+# def load_model(params, metadata, weight_path = None, load_weight: bool = False, set_optimizer: bool = False):
+#     unet_model = UNetModel(params.unet_params, device=params.device).to(params.device)
+#     model = DDPM(unet_model, False, params=params.ddpm_params, metadata=metadata, device=params.device).to(params.device)
 
-    if set_optimizer:
-        optim = GraspWithObject(params, metadata, device=params.device)
-        model.set_optimizer(optim)
+#     if set_optimizer:
+#         optim = GraspWithObject(params, metadata, device=params.device)
+#         model.set_optimizer(optim)
     
-    if weight_path is not None:
-        state_dict = torch.load(weight_path)
-        model.load_state_dict(state_dict)
+#     if weight_path is not None:
+#         state_dict = torch.load(weight_path)
+#         model.load_state_dict(state_dict)
 
-    return model
+#     return model
 
-def save_model(model, path):
+# def save_model(model, path):
 
-    if not isinstance(path, Path):
-        Path(path)
-    torch.save(model.state_dict(), path)
+#     if not isinstance(path, Path):
+#         Path(path)
+#     torch.save(model.state_dict(), path)
+
+def normalize(a, limits):
+    return ((a - limits.lower) / (limits.upper - limits.lower + np.finfo(float).eps)) * 2 - 1
+
+def denormalize(a, limits):
+    return ((a + 1) / 2) * (limits.upper - limits.lower + np.finfo(float).eps) + limits.lower
 
 @dataclass
 class TrainParams:
@@ -187,10 +194,10 @@ class HandMetadata:
 
         self.joint_names = hand_limits["joint_names"]
 
-        # self.joint_limits = Limits( 
-        #     np.array(hand_limits["joint_min_value"], dtype=np.float32), 
-        #     np.array(hand_limits["joint_max_value"], dtype=np.float32)
-        # )
+        self.old_joint_limits = Limits( 
+            np.array(hand_limits["joint_min_value"], dtype=np.float32), 
+            np.array(hand_limits["joint_max_value"], dtype=np.float32)
+        )
 
         # self.global_lower = np.array(hand_limits["global_lower"])
         # self.global_upper = np.array(hand_limits["global_upper"])

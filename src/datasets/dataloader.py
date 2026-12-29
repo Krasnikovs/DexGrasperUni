@@ -8,12 +8,13 @@ import os
 import pickle
 
 from utils.grasp_dataframe import ShadowhandGrasp
+from utils.utils import normalize
 
-def normalize(a, limits):
-    return ((a - limits.lower) / (limits.upper - limits.lower + np.finfo(float).eps)) * 2 - 1
+# def normalize(a, limits):
+#     return ((a - limits.lower) / (limits.upper - limits.lower + np.finfo(float).eps)) * 2 - 1
 
-def denormalize(a, limits):
-    return ((a + 1) / 2) * (limits.upper - limits.lower + np.finfo(float).eps) + limits.lower
+# def denormalize(a, limits):
+#     return ((a + 1) / 2) * (limits.upper - limits.lower + np.finfo(float).eps) + limits.lower
 
 class GraspDataset(Dataset):
 
