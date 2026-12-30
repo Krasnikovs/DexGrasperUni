@@ -16,6 +16,8 @@ import open3d as o3d
 from scipy.spatial.transform import Rotation
 import pytorch_kinematics as pk
 
+import pointops
+
 # from models.ddpm import DDPM#, DDPMParams
 # from models.unet import UNetModel#, UNetParams
 # from optimizer.grasp_with_object import GraspWithObject#, GraspWithObjectParams
@@ -65,6 +67,74 @@ def normalize(a, limits):
 def denormalize(a, limits):
     return ((a + 1) / 2) * (limits.upper - limits.lower + np.finfo(float).eps) + limits.lower
 
+def ERF_loss(obj_pcd_nor: torch.Tensor, hand_pcd: torch.Tensor): # loss for hand overall distance to object
+    """
+    Calculate the penalty loss based on point cloud and normal.
+
+    :param obj_pcd_nor: B x N_obj x 6 (object point cloud with normals)
+    :param hand_pcd: B x N_hand x 3 (hand point cloud)
+    :return: ERF_loss (scalar)
+    """
+
+    obj_pcd = obj_pcd_nor[:, :, :3]
+    obj_nor = obj_pcd_nor[:, :, 3:6]
+
+    knn_result = pointops.knn_query(
+        nsample=1, 
+        new_xyz=hand_pcd[0].contiguous(), 
+        xyz=obj_pcd[0].contiguous(), 
+        new_offset=torch.tensor(hand_pcd.shape[1], device=hand_pcd.device), 
+        offset=torch.tensor(obj_pcd.shape[1], device=obj_pcd.device))
+    # distances = knn_result[1].unsqueeze(0)
+    indices = knn_result[0].unsqueeze(0)
+
+    obj_pcd_grouping = pointops.grouping2(obj_pcd[0].contiguous(), indices.int())
+    obj_nor_grouping = pointops.grouping2(obj_nor[0].contiguous(), indices.int())
+
+    hand_obj_signs = ((obj_pcd_grouping - hand_pcd) * obj_nor_grouping).sum(dim=2)
+    ERF_loss = torch.abs(hand_obj_signs).mean()
+    return ERF_loss
+
+def SPF_loss(dis_points, obj_pcd: torch.Tensor, thres_dis = 0.04 ): # loss for closest hands collsion points to object points
+    dis_points = dis_points.to(dtype=torch.float32)
+    obj_nor = obj_pcd[:, :, 3:].to(dtype=torch.float32)
+    obj_pcd = obj_pcd[:, :, :3].to(dtype=torch.float32)
+    knn_result = pointops.knn_query(
+        nsample=1, 
+        new_xyz=dis_points[0].contiguous(), 
+        xyz=obj_pcd[0].contiguous(), 
+        new_offset=torch.tensor(dis_points.shape[1], device=dis_points.device), 
+        offset=torch.tensor(obj_pcd.shape[1], device=obj_pcd.device)
+        )
+    
+    indices = knn_result[0].unsqueeze(0)
+    
+    obj_pcd_grouping = pointops.grouping2(obj_pcd[0].contiguous(), indices.int())
+    obj_nor_grouping = pointops.grouping2(obj_nor[0].contiguous(), indices.int())
+    # obj_con_point_dist = (obj_pcd_grouping - dis_points).sum(dim=2).abs()
+    obj_con_point_dist = ((obj_pcd_grouping - dis_points) * obj_nor_grouping).sum(dim=2).abs()
+    # obj_con_point_dist = torch.linalg.norm(obj_pcd_grouping - dis_points, dim=2)
+    thres_mask = obj_con_point_dist < thres_dis
+    # maybe look if these are inside of object
+
+    # t = Delaunay(obj_pcd.cpu().detach().numpy()[0])
+    # hull_mask = torch.from_numpy(t.find_simplex(dis_points.cpu().detach().numpy()[0])>=0).to(device='cuda').unsqueeze(dim=0)
+
+    mask = thres_mask
+
+    SPF_loss = obj_con_point_dist[mask].mean()
+    return SPF_loss
+
+def SRF_loss(points): # calculates loss for links too far gone (in the possible limits)
+    B, *points_shape = points.shape
+    dis_spen = (points.unsqueeze(1) - points.unsqueeze(2) + 1e-13).square().sum(3).sqrt()
+    dis_spen = torch.where(dis_spen < 1e-6, 1e6 * torch.ones_like(dis_spen), dis_spen)
+    dis_spen = 0.02 - dis_spen
+    dis_spen[dis_spen < 0] = 0
+    SPF_loss = dis_spen.sum() / B
+    # SPF_loss = dis_spen.mean()
+    return SPF_loss
+
 @dataclass
 class TrainParams:
     batch_size: int = 128
@@ -75,10 +145,6 @@ class TrainParams:
 
 @dataclass
 class HandParams:
-    class Limits:
-        def __init__(self, lower, upper):
-            self.lower = lower
-            self.upper = upper
 
     ddpm_params: Optional[DDPMParams] = None
     unet_params: Optional[UNetParams] = None
@@ -98,10 +164,6 @@ class HandParams:
     hand_limit_path: str = ""
 
     urdf_assets_file: Path = "assets/sr_description/mujoco_models/urdfs/shadowhand_motor_plus.urdf"
-
-    @property
-    def limits(self) -> np.ndarray:
-        return self.hand_limits
 
     @classmethod
     def from_dict(cls, params: dict):
@@ -143,32 +205,6 @@ class Limits:
             )
 
 class HandMetadata:
-
-    # class Joints:
-    #     def __init__(self, names, lower, upper):
-    #         self.names = names
-    #         self.lower = lower
-    #         self.upper = upper
-
-    # class Translate:
-    #     def __init__(self, lower, upper):
-    #         self.lower = lower
-    #         self.upper = upper
-
-    #     def as_numpy(self) -> np.ndarray:
-    #         if isinstance(self.lower, torch.Tensor):
-    #             self.lower = as_numpy(self.lower)
-    #         if isinstance(self.upper, torch.Tensor):
-    #             self.upper = as_numpy(self.upper)
-    #         return self.Joints()
-
-    #     @classmethod
-    #     def as_tensor(self, device = 'cpu') -> np.ndarray:
-    #         if not isinstance(self.lower, torch.Tensor):
-    #             self.lower = torch.tensor(self.lower, device=device)
-    #         if not isinstance(self.upper, torch.Tensor):
-    #             self.upper = torch.tensor(self.upper, device=device)
-    #         return self
 
     def __init__(self, params: HandParams):
 

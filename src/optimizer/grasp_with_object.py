@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from typing import Optional, Literal
 
 from utils.layout import GraspWithObjectParams
-from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
+# from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
 # from datasets.dataloader import normalize, denormalize
-from utils.utils import denormalize
+from utils.utils import denormalize, ERF_loss, SPF_loss, SRF_loss
 
 # @dataclass
 # class GraspWithObjectParams:

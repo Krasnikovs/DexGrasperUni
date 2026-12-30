@@ -7,11 +7,11 @@ from copy import copy
 from typing import Optional, Literal
 
 from utils.layout import DDPMParams
-from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
+# from utils.handmodel import get_handmodel, ERF_loss, SPF_loss, SRF_loss
 # from utils.utils import HandParams
 from models.schedule import make_schedule_ddpm 
 # from datasets.dataloader import normalize, denormalize
-from utils.utils import denormalize
+from utils.utils import denormalize, ERF_loss, SPF_loss, SRF_loss
 
 # @dataclass
 # class DDPMParams:
